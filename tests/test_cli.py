@@ -87,7 +87,7 @@ def _fake_result(out):
     return {"de": {"provenance": {}},
             "contrast": {"n_samples": 4, "group_sizes": {"a": 2, "b": 2}},
             "enrichments": {}, "study_id": None, "saved": None,
-            "workdir": out}
+            "enrichment_results": {}, "workdir": out}
 
 
 def test_keyless_run_mints_anonymous(tmp_path, monkeypatch, capsys):
@@ -166,3 +166,36 @@ def test_run_empty_group_hint(tmp_path, monkeypatch, capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["code"] == "INVALID_INPUT"
     assert "conditions --gse GSE1" in out["hint"]
+
+
+def test_run_summary_shows_enrichment_registrations(tmp_path, monkeypatch,
+                                                    capsys):
+    """The run summary must surface the pathway result ids: agents report
+    them, and hiding them made server-side GSEA/ORA persistence invisible
+    (found in the real anonymous GSE52778 verification run)."""
+    monkeypatch.delenv("BIOMINER_TOKEN", raising=False)
+
+    def fake_analysis(c, gse, num, den, out, **kw):
+        r = _fake_result(out)
+        r["study_id"] = "study_x"
+        r["saved"] = {"register": {"result": {"result_id": "lres_de"}}}
+        r["enrichments"] = {"gsea": {}, "ora": {}}
+        r["enrichment_results"] = {
+            "gsea": {"register": {"result": {
+                "result_id": "lres_g", "result_kind": "gsea",
+                "parent_result_id": "lres_de"}}},
+            "ora": {"register": {"result": {
+                "result_id": "lres_o", "result_kind": "ora",
+                "parent_result_id": "lres_de"}}},
+        }
+        return r
+
+    monkeypatch.setattr(cli.workflow, "local_analysis", fake_analysis)
+    rc = cli.main(["run", "--gse", "GSE1", "--numerator", "a",
+                   "--denominator", "b", "--out", str(tmp_path / "w")])
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["result"]["result"]["result_id"] == "lres_de"
+    er = out["enrichment_results"]
+    assert er["gsea"]["result"]["result_id"] == "lres_g"
+    assert er["ora"]["result"]["parent_result_id"] == "lres_de"

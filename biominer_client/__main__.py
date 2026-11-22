@@ -202,6 +202,12 @@ def main(argv: list[str] | None = None) -> int:
                    "enrichments": list(result["enrichments"]),
                    "study_id": result["study_id"],
                    "result": (result["saved"] or {}).get("register"),
+                   # Pathway registrations must be visible to the caller
+                   # (agents report result_ids); omitting them hid the
+                   # fact that GSEA/ORA were persisted server-side.
+                   "enrichment_results": {
+                       kind: saved.get("register") for kind, saved
+                       in result["enrichment_results"].items()},
                    "workdir": str(result["workdir"])})
             return 0
 
