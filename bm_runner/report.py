@@ -45,11 +45,15 @@ def render_markdown(*, contrast: dict, design: dict, input_info: dict,
     a("")
     a(f"- Contrast: **{numerator}** (tested) vs **{denominator}** "
       f"(reference), two unpaired groups")
+    if gene_filter.get("method") == "filterByExpr_cpm_floor":
+        _fdesc = (f"filterByExpr CPM >= {gene_filter.get('cpm_cutoff_effective')} "
+                  f"in >= {gene_filter.get('min_samples')} samples")
+    else:
+        _fdesc = (f">= {gene_filter.get('min_counts')} counts in "
+                  f">= {gene_filter.get('min_samples')} samples")
     a(f"- Genes tested: {output_info.get('n_rows')} "
       f"(filter: {gene_filter.get('n_genes_before')} -> "
-      f"{gene_filter.get('n_genes_after')}, "
-      f">= {gene_filter.get('min_counts')} counts in "
-      f">= {gene_filter.get('min_samples')} samples)")
+      f"{gene_filter.get('n_genes_after')}, {_fdesc})")
     a(f"- Significant at padj < {classification.get('alpha')}: "
       f"**{classification.get('n_significant')}** "
       f"({classification.get('n_up')} up, "

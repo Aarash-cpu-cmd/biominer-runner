@@ -356,7 +356,7 @@ def run(counts_path: Path, sheet_path: Path, numerator: str,
         **profile["stats"],
         "gene_filter": profile["gene_filter"],
         "classification": profile["classification"],
-        "shrinkage": False,
+        "shrinkage": profile["shrinkage"],
         "n_cpus": n_cpus,
         "design": "~condition",
         "paired": False,
@@ -388,14 +388,18 @@ def run(counts_path: Path, sheet_path: Path, numerator: str,
         raise Refusal(
             "NO_TESTABLE_GENES",
             str(exc),
-            {"gene_filter": {"min_counts": de.MIN_COUNTS,
-                             "min_samples": de.MIN_SAMPLES},
-             "n_genes_input": int(counts.shape[1])})
+            exc.details or {"n_genes_input": int(counts.shape[1])})
 
     table = fit["table"]
-    log(f"gene filter: {fit['filter']['n_genes_before']} -> "
-        f"{fit['filter']['n_genes_after']} genes "
-        f"(>= {de.MIN_COUNTS} counts in >= {de.MIN_SAMPLES} samples)")
+    _filt = fit["filter"]
+    if _filt.get("method") == "filterByExpr_cpm_floor":
+        _fdesc = (f"filterByExpr CPM>={_filt.get('cpm_cutoff_effective')} "
+                  f"in >= {_filt.get('min_samples')} samples")
+    else:
+        _fdesc = (f">= {_filt.get('min_counts')} counts in "
+                  f">= {_filt.get('min_samples')} samples")
+    log(f"gene filter: {_filt['n_genes_before']} -> "
+        f"{_filt['n_genes_after']} genes ({_fdesc})")
 
     # D23: non-finite values serialize as null with a recorded reason.
     table = table.replace([np.inf, -np.inf], np.nan)
@@ -523,12 +527,12 @@ def validate_inputs(quant_dir: Path | None, tx2gene_path: Path | None,
             counts_path, sheet["sample_id"].tolist())
         source = {"type": "counts", "counts": str(counts_path)}
     design = _check_design(sheet, numerator, denominator, paired=False)
-    filtered, filter_stats = de.prefilter(counts)
+    conditions = sheet.set_index("sample_id").loc[counts.index, "condition"]
+    filtered, filter_stats = de.filter_by_expr(counts, conditions)
     if filtered.shape[1] == 0:
         raise Refusal(
             "NO_TESTABLE_GENES",
-            f"no gene has count >= {de.MIN_COUNTS} in "
-            f">= {de.MIN_SAMPLES} samples",
+            "no gene passed the expression filter",
             {"gene_filter": filter_stats,
              "n_genes_input": int(counts.shape[1])})
     return {"source": source,

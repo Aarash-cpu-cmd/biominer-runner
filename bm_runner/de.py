@@ -15,12 +15,30 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-PROFILE_ID = "bulk_wald_poscounts_raw_v1"
-PROFILE_VERSION = "1.1.0"  # fix round: canonical reduction order + stable MAP inference (F_C2)
+PROFILE_ID = "bulk_wald_filterbyexpr_shrunk_v2"
+PROFILE_VERSION = "2.0.0"  # P0: filterByExpr-framework filtering (CPM floor) + apeglm shrinkage
+LEGACY_PROFILE_ID = "bulk_wald_poscounts_raw_v1"
+LEGACY_PROFILE_VERSION = "1.1.0"  # fix round: canonical reduction order + stable MAP inference (F_C2)
 ENGINE = "pydeseq2"
 ENGINE_VERSION = "0.5.4"
+# Legacy (v1) ad-hoc prefilter — retained ONLY for reproducibility of old results.
 MIN_COUNTS = 10
 MIN_SAMPLES = 2
+# v2 standard filtering: filterByExpr framework (Chen et al. 2016, edgeR) with a
+# CPM floor. The pure filterByExpr default (min.count=10) yields a data-adaptive
+# CPM cutoff = min.count / median_lib * 1e6, which for large libraries (~60M) is
+# ~0.15 CPM and too lenient — it admits low-expression noise that masquerades as
+# significant up-regulation (benchmark P0: 1510 up, 42% with baseMean<20). A
+# CPM>=1 floor in >= smallest-group-size samples is a defensible, field-common
+# rule that removes that noise (0% low-expression up). The exact DEG count is
+# NOT tuned to any single paper (papers use varying tools/thresholds); the
+# guarantee is a recognized method + disclosure + sensitivity, not paper-matching.
+FILTER_MIN_COUNT = 10      # filterByExpr min.count (sets data-adaptive CPM cutoff)
+FILTER_CPM_FLOOR = 1.0     # CPM下限：大文库下防止默认门槛过松放进噪声
+FILTER_MIN_TOTAL = 15      # filterByExpr min.total.count (high-total rescue, off by default in v2)
+FILTER_LARGE_N = 10
+FILTER_MIN_PROP = 0.7
+SHRINKAGE_DEFAULT = True   # apeglm LFC shrinkage (Zhu et al. 2019) on by default
 ALPHA = 0.05
 LFC_THRESHOLD = 1.0
 N_CPUS_DEFAULT = 1
@@ -68,6 +86,55 @@ def prefilter(counts: pd.DataFrame, *, min_counts: int = MIN_COUNTS,
         "min_counts": int(min_counts),
         "min_samples": int(min_samples),
         "predicate": "sum(counts >= min_counts over samples) >= min_samples",
+        "n_genes_before": int(counts.shape[1]),
+        "n_genes_after": int(filtered.shape[1]),
+        "n_genes_removed": int(counts.shape[1] - filtered.shape[1]),
+        "feature_order_preserved": True,
+    }
+    return filtered, stats
+
+
+def filter_by_expr(counts: pd.DataFrame, conditions: pd.Series, *,
+                   min_count: int = FILTER_MIN_COUNT,
+                   cpm_floor: float = FILTER_CPM_FLOOR,
+                   large_n: int = FILTER_LARGE_N,
+                   min_prop: float = FILTER_MIN_PROP) -> tuple[pd.DataFrame, dict]:
+    """filterByExpr-framework filtering (edgeR, Chen et al. 2016) with a CPM floor.
+
+    Keep a gene if its CPM >= cutoff in >= ``min_samples`` samples, where
+    ``cutoff = max(min_count / median_lib_size * 1e6, cpm_floor)`` and
+    ``min_samples`` is the smallest group size (relaxed toward ``min_prop`` for
+    large groups, per edgeR). ``counts`` is samples x genes; feature order is
+    preserved. The CPM floor prevents the data-adaptive cutoff from becoming
+    too lenient on large libraries (the P0 noise-inflation root cause).
+
+    Unlike edgeR's default, the high-total-count rescue (``min.total.count``) is
+    NOT applied: on deep libraries it re-admits the low-expression noise the
+    CPM-in-samples rule is meant to exclude.
+    """
+    lib = counts.sum(axis=1).to_numpy(dtype="float64")
+    med_lib = float(np.median(lib))
+    adaptive_cut = (min_count / med_lib * 1e6) if med_lib > 0 else float(min_count)
+    cpm_cut = max(adaptive_cut, float(cpm_floor))
+    group_sizes = conditions.astype(str).value_counts()
+    min_samples = int(group_sizes.min()) if len(group_sizes) else 1
+    if min_samples > large_n:
+        min_samples = int(np.ceil(large_n + (min_samples - large_n) * min_prop))
+    min_samples = max(min_samples, 1)
+    cpm = counts.to_numpy(dtype="float64") / lib[:, None] * 1e6
+    keep = (cpm >= cpm_cut).sum(axis=0) >= min_samples
+    filtered = counts.loc[:, keep]
+    stats = {
+        "method": "filterByExpr_cpm_floor",
+        "min_count": int(min_count),
+        "cpm_floor": float(cpm_floor),
+        "cpm_cutoff_adaptive": round(adaptive_cut, 4),
+        "cpm_cutoff_effective": round(cpm_cut, 4),
+        "median_library_size": med_lib,
+        "min_samples": int(min_samples),
+        "group_sizes": {str(k): int(v) for k, v in group_sizes.items()},
+        "predicate": "sum(CPM >= cpm_cutoff over samples) >= min_samples",
+        "high_total_rescue": False,
         "n_genes_before": int(counts.shape[1]),
         "n_genes_after": int(filtered.shape[1]),
         "n_genes_removed": int(counts.shape[1] - filtered.shape[1]),
@@ -142,13 +209,18 @@ def _make_inference(n_cpus: int):
 
 
 def fit_core(counts: pd.DataFrame, conditions: pd.Series, numerator: str,
-             denominator: str, *, n_cpus: int = N_CPUS_DEFAULT):
+             denominator: str, *, n_cpus: int = N_CPUS_DEFAULT,
+             legacy: bool = False, shrink: bool = SHRINKAGE_DEFAULT):
     """Shared frozen fit: canonical reduction order + stable MAP inference.
 
     Returns ``(table, dds, stats, filter_stats, effective, nonfinite)``.
     ``de.fit`` wraps this with the runner's result contract; the benchmark's
     ``common.fit_capture`` calls the SAME core so the metamorphic/identity
     tests exercise the shipped engine, not a divergent copy.
+
+    v2 (default): filterByExpr-framework filtering with a CPM floor + apeglm LFC
+    shrinkage. ``legacy=True`` reproduces the v1 ad-hoc prefilter (count>=10 in
+    >=2 samples) without shrinkage, for reproducibility of historical results.
 
     F_C2 fix — canonical reduction order: genes (columns) are sorted by ID and
     samples (rows) by name before fitting, so every order-dependent float
@@ -163,10 +235,13 @@ def fit_core(counts: pd.DataFrame, conditions: pd.Series, numerator: str,
 
     if not 1 <= int(n_cpus) <= N_CPUS_MAX:
         raise ValueError(f"n_cpus must be within 1..{N_CPUS_MAX}")
-    filtered, filter_stats = prefilter(counts)
+    if legacy:
+        filtered, filter_stats = prefilter(counts)
+    else:
+        filtered, filter_stats = filter_by_expr(counts, conditions)
     if filtered.shape[1] == 0:
         raise NoTestableGenes(
-            f"no gene has count >= {MIN_COUNTS} in >= {MIN_SAMPLES} samples",
+            "no gene passed the expression filter",
             {"gene_filter": filter_stats, "n_genes_input": int(counts.shape[1])})
 
     # F_C2 fix: canonical reduction order (genes by ID, samples by name).
@@ -228,9 +303,26 @@ def fit_core(counts: pd.DataFrame, conditions: pd.Series, numerator: str,
         quiet=True,
     )
     stats.summary()
+    # v2: apeglm LFC shrinkage (Zhu et al. 2019) tames unreliable extreme
+    # fold-changes from low-count genes. Applied to the canonical contrast coeff;
+    # the requested-direction sign flip below still holds (shrinkage is
+    # direction-symmetric). pvalue/padj remain from the Wald test; log2FoldChange
+    # and lfcSE become the shrunken posterior estimates, and stat is recomputed
+    # as LFC/lfcSE for internal consistency.
+    shrink_applied = False
+    if shrink and not legacy:
+        try:
+            stats.lfc_shrink(coeff=f"condition[T.{canon_num}]")
+            shrink_applied = True
+        except Exception:
+            shrink_applied = False
     # Restore the original post-prefilter gene order (canonical sort was
     # internal only); copy so the six columns stay independent of results_df.
     table = stats.results_df.copy()[list(CORE_COLUMNS)].reindex(orig_genes)
+    if shrink_applied:
+        lfcSE = pd.to_numeric(table["lfcSE"], errors="coerce")
+        lfc = pd.to_numeric(table["log2FoldChange"], errors="coerce")
+        table["stat"] = lfc / lfcSE.replace(0, np.nan)
     # Apply the requested contrast direction as an exact sign flip when it is
     # reversed relative to the canonical baseline (I5 invariance by construction).
     if str(numerator) == canon_den:
@@ -247,6 +339,9 @@ def fit_core(counts: pd.DataFrame, conditions: pd.Series, numerator: str,
         "size_factors_fit_type": getattr(dds, "size_factors_fit_type", None),
         "n_samples_used": int(filtered.shape[0]),
         "n_genes_used": int(filtered.shape[1]),
+        "shrinkage_applied": bool(shrink_applied),
+        "shrinkage_method": "apeglm" if shrink_applied else None,
+        "filter_method": filter_stats.get("method", "legacy_count_prefilter"),
     }
 
     nonfinite = {}
@@ -260,15 +355,18 @@ def fit_core(counts: pd.DataFrame, conditions: pd.Series, numerator: str,
 
 
 def fit(counts: pd.DataFrame, conditions: pd.Series, numerator: str,
-        denominator: str, *, n_cpus: int = N_CPUS_DEFAULT) -> dict:
-    """Fit the frozen profile and return the raw result table plus details.
+        denominator: str, *, n_cpus: int = N_CPUS_DEFAULT,
+        legacy: bool = False, shrink: bool = SHRINKAGE_DEFAULT) -> dict:
+    """Fit the profile and return the raw result table plus details.
 
     ``counts`` is samples x genes (integer); ``conditions`` is indexed by the
     same sample ids. ``numerator`` is the tested level and ``denominator`` is
-    the reference level.
+    the reference level. Default (v2): filterByExpr-framework filtering + apeglm
+    shrinkage. ``legacy=True`` reproduces the v1 ad-hoc prefilter, no shrinkage.
     """
     table, _dds, _stats, filter_stats, effective, nonfinite = fit_core(
-        counts, conditions, numerator, denominator, n_cpus=n_cpus)
+        counts, conditions, numerator, denominator, n_cpus=n_cpus,
+        legacy=legacy, shrink=shrink)
     return {
         "table": table,
         "filter": filter_stats,
@@ -297,21 +395,35 @@ def classify(table: pd.DataFrame, *, alpha: float = ALPHA,
 
 
 def profile_record() -> dict:
-    """The frozen profile as plain data, written into provenance."""
+    """The active profile as plain data, written into provenance."""
     return {
         "profile_id": PROFILE_ID,
         "profile_version": PROFILE_VERSION,
         "engine": ENGINE,
         "engine_version": ENGINE_VERSION,
-        "gene_filter": {"min_counts": MIN_COUNTS, "min_samples": MIN_SAMPLES},
+        "gene_filter": {
+            "method": "filterByExpr_cpm_floor",
+            "min_count": FILTER_MIN_COUNT,
+            "cpm_floor": FILTER_CPM_FLOOR,
+            "min_samples_rule": "smallest_group_size (edgeR large_n/min_prop relaxation)",
+            "high_total_rescue": False,
+            "reference": "filterByExpr framework, Chen et al. 2016 (edgeR), with CPM>=1 floor",
+        },
         "fit": dict(FIT_DEFAULTS),
         "stats": dict(STATS_DEFAULTS),
         "classification": {"padj_threshold": ALPHA,
                            "lfc_threshold": LFC_THRESHOLD,
                            "lfc_basis": "raw"},
-        "shrinkage": False,
+        "shrinkage": SHRINKAGE_DEFAULT,
+        "shrinkage_method": "apeglm (Zhu et al. 2019)" if SHRINKAGE_DEFAULT else None,
         "map_optimizer": "brent_bounded (xatol=1e-10, maxiter=500; grid_fit_alpha fallback)",
         "canonical_reduction_order": True,
         "fix_round": "F_C2: canonical gene/sample reduction order + noise-robust deterministic MAP",
+        "p0_fix": "filterByExpr-framework filtering (CPM floor) + apeglm shrinkage; removes low-expression up-regulation noise",
+        "legacy_profile": {"profile_id": LEGACY_PROFILE_ID,
+                           "profile_version": LEGACY_PROFILE_VERSION,
+                           "gene_filter": {"min_counts": MIN_COUNTS, "min_samples": MIN_SAMPLES},
+                           "shrinkage": False,
+                           "reproducible_via": "fit(..., legacy=True)"},
         "n_cpus": {"default": N_CPUS_DEFAULT, "max": N_CPUS_MAX},
     }
