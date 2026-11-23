@@ -63,8 +63,9 @@ def test_runner_produces_table_and_provenance(tmp_path):
     after = prov["gene_filter"]["n_genes_after"]
     assert len(table) == after
     assert 0 < after <= N_GENES
-    assert prov["gene_filter"]["min_counts"] == 10
-    assert prov["gene_filter"]["min_samples"] == 2
+    assert prov["gene_filter"]["method"] == "filterByExpr_cpm_floor"
+    assert prov["gene_filter"]["min_count"] == 10
+    assert prov["gene_filter"]["cpm_floor"] == 1.0
 
     assert prov["schema"] == "bm_local_result_v1"
     assert prov["execution_origin"] == "local"
@@ -96,9 +97,19 @@ def test_runner_produces_table_and_provenance(tmp_path):
     assert prov["classification"]["n_effect_candidates"] <= after
 
     lfc = table.set_index("gene")["log2FoldChange"]
-    assert lfc["G0000"] > 1.0          # engineered up in treated
-    assert lfc["G0190"] < -1.0         # engineered down in treated
-    assert abs(lfc["G1500"]) < 1.0    # untouched
+    # v2 default table carries apeglm-shrunk LFCs: direction is asserted
+    # here; the engineered magnitude is asserted on the raw (unshrunk)
+    # values via the legacy profile below.
+    assert lfc["G0000"] > 0.0          # engineered up in treated
+    assert lfc["G0190"] < 0.0          # engineered down in treated
+    assert abs(lfc["G1500"]) < 1.0     # untouched — shrinkage pulls to 0
+    from bm_runner import de as _de  # noqa: PLC0415
+    counts = make_counts()
+    conds = pd.Series(SHEET["condition"].to_numpy(), index=SAMPLES)
+    raw = _de.fit(counts.T, conds, "treated", "control",
+                  n_cpus=1, legacy=True)["table"]
+    assert raw.loc["G0000", "log2FoldChange"] > 1.0   # raw magnitude kept
+    assert raw.loc["G0190", "log2FoldChange"] < -1.0
 
 
 def test_runner_is_deterministic(tmp_path):

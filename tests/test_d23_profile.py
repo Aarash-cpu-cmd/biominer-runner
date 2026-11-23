@@ -52,7 +52,14 @@ def test_prefilter_drops_low_count_genes(tmp_path):
     prov = R.run(counts_path, sheet_path, "treated", "control", tmp_path / "out")
 
     gene_filter = prov["gene_filter"]
-    expected = int(((counts >= 10).sum(axis=1) >= 2).sum())
+    # v2 default: filterByExpr framework — CPM cutoff = max(min_count /
+    # median_lib * 1e6, CPM floor), required in >= smallest group size
+    lib = counts.sum(axis=0).to_numpy(dtype="float64")
+    cut = max(de.FILTER_MIN_COUNT / float(np.median(lib)) * 1e6,
+              de.FILTER_CPM_FLOOR)
+    cpm = counts.to_numpy(dtype="float64") / lib[None, :] * 1e6
+    expected = int(((cpm >= cut).sum(axis=1) >= 3).sum())
+    assert gene_filter["method"] == "filterByExpr_cpm_floor"
     assert gene_filter["n_genes_before"] == 120
     assert gene_filter["n_genes_after"] == expected
     assert gene_filter["n_genes_removed"] == 120 - expected
@@ -81,7 +88,14 @@ def test_reference_level_is_first_even_when_alphabetically_later(tmp_path):
     prov = R.run(counts_path, sheet_path, "a_treat", "z_ctrl", tmp_path / "out")
 
     table = pd.read_csv(tmp_path / "out" / "de_table.tsv", sep="\t").set_index("gene")
-    assert table.loc["G0000", "log2FoldChange"] > 1.0
+    # v2 default applies apeglm shrinkage: the DIRECTION of the effect is
+    # the reference-level claim; the raw magnitude is asserted below under
+    # the legacy (unshrunk) profile.
+    assert table.loc["G0000", "log2FoldChange"] > 0.0
+    conds = pd.Series(["z_ctrl"] * 3 + ["a_treat"] * 3, index=SAMPLES)
+    legacy = de.fit(counts.T, conds, "a_treat", "z_ctrl",
+                    n_cpus=1, legacy=True)
+    assert legacy["table"].loc["G0000", "log2FoldChange"] > 1.0
     assert prov["params"]["reference_level_first"] is True
     assert prov["classification"]["n_up"] > 0
 
@@ -175,7 +189,10 @@ def test_parity_with_legacy_server_fit():
     counts = make_counts(n_genes=400, effect=40, down=20)
     conditions = pd.Series(["control"] * 3 + ["treated"] * 3, index=SAMPLES)
 
-    result = de.fit(counts.T, conditions, "treated", "control", n_cpus=1)
+    # parity is within-profile: legacy=True reproduces the v1 prefilter +
+    # no shrinkage, which is exactly the semantics core.deseq implements.
+    result = de.fit(counts.T, conditions, "treated", "control",
+                    n_cpus=1, legacy=True)
     ours = result["table"]
 
     legacy_result = legacy._run_pydeseq2(
