@@ -382,6 +382,17 @@ def classify(table: pd.DataFrame, *, alpha: float = ALPHA,
     lfc = pd.to_numeric(table["log2FoldChange"], errors="coerce").to_numpy(dtype="float64")
     significant = np.isfinite(padj) & (padj < alpha)
     effect = significant & np.isfinite(lfc) & (np.abs(lfc) >= lfc_threshold)
+    stat = pd.to_numeric(table["stat"], errors="coerce").to_numpy(dtype="float64")
+    finite_stat = np.isfinite(stat)
+    if finite_stat.any():
+        _vals, _counts = np.unique(np.round(stat[finite_stat], 9),
+                                   return_counts=True)
+        n_tied = int(finite_stat.sum() - len(_vals))
+        max_tie = int(_counts.max())
+    else:
+        n_tied, max_tie = 0, 0
+    genes = table["gene"].astype(str)
+    n_dup_symbols = int(len(genes) - genes.nunique())
     return {
         "n_significant": int(significant.sum()),
         "n_up": int((significant & (lfc > 0)).sum()),
@@ -389,6 +400,9 @@ def classify(table: pd.DataFrame, *, alpha: float = ALPHA,
         "n_effect_candidates": int(effect.sum()),
         "n_effect_up": int((effect & (lfc > 0)).sum()),
         "n_effect_down": int((effect & (lfc < 0)).sum()),
+        "n_tied_stat_values": n_tied,
+        "max_tie_multiplicity": max_tie,
+        "n_duplicate_gene_symbols": n_dup_symbols,
         "alpha": float(alpha),
         "lfc_threshold": float(lfc_threshold),
     }

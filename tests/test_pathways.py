@@ -88,12 +88,15 @@ def test_gsea_is_deterministic_and_records_provenance(tmp_path):
     assert first["result_kind"] == "gsea"
     assert first["engine"] == "gseapy"
     assert first["params"]["permutation_num"] == 100
+    assert first["params"]["permutation_type"] == "gene_set"
     assert first["params"]["seed"] == 42
     assert first["output"]["pathway_table_sha256"] == \
         second["output"]["pathway_table_sha256"]
     assert (tmp_path / "a" / "ranking.tsv").is_file()
     config = json.loads((tmp_path / "a" / "run_config.json").read_text())
     assert config["rank_column"] == "stat"
+    assert config["permutation_type"] == "gene_set"
+    assert "no sample or phenotype permutation" in config["permutation_scope"]
     assert config["gene_set_sha256"] == P._file_sha(library)
 
     table = pd.read_csv(tmp_path / "a" / "gsea_results.tsv", sep="\t")
@@ -140,6 +143,9 @@ def test_ora_matches_independent_hypergeometric(tmp_path):
     assert up["pvalue"] == pytest.approx(independent, abs=1e-12)
     assert prov["params"]["correction"] == "benjamini_hochberg"
     assert prov["counts"]["up"]["terms_tested"] > 0
+    assert prov["counts"]["up"]["background_definition"].startswith(
+        "genes present in the DE table")
+    assert prov["counts"]["up"]["fold_denominator"] == "query_in_background"
     assert (tmp_path / "out" / "ora_provenance.json").is_file()
 
 

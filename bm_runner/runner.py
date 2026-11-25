@@ -38,7 +38,7 @@ import pandas as pd
 from . import de, figures, quant, report
 from .errors import Refusal
 
-RUNNER_VERSION = "2.3.0"
+RUNNER_VERSION = "2.3.1"
 PINNED_ENGINE = {"pydeseq2": de.ENGINE_VERSION}
 TRACKED_PACKAGES = ("pydeseq2", "pandas", "numpy", "anndata", "scipy", "psutil")
 MAX_GENES = 70_000
@@ -435,6 +435,10 @@ def run(counts_path: Path, sheet_path: Path, numerator: str,
                    "n_effect_candidates": counts_class["n_effect_candidates"],
                    "n_effect_up": counts_class["n_effect_up"],
                    "n_effect_down": counts_class["n_effect_down"],
+                   "n_tied_stat_values": counts_class["n_tied_stat_values"],
+                   "max_tie_multiplicity": counts_class["max_tie_multiplicity"],
+                   "n_duplicate_gene_symbols":
+                       counts_class["n_duplicate_gene_symbols"],
                    "alpha": de.ALPHA,
                    "lfc_threshold": de.LFC_THRESHOLD,
                    "figures": fig_digests}

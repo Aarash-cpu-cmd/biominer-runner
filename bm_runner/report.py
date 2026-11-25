@@ -54,6 +54,19 @@ def render_markdown(*, contrast: dict, design: dict, input_info: dict,
     a(f"- Genes tested: {output_info.get('n_rows')} "
       f"(filter: {gene_filter.get('n_genes_before')} -> "
       f"{gene_filter.get('n_genes_after')}, {_fdesc})")
+    _before, _after = gene_filter.get("n_genes_before"), gene_filter.get("n_genes_after")
+    if isinstance(_before, int) and isinstance(_after, int):
+        a(f"- Features with no statistic (filtered out before testing): "
+          f"**{_before - _after}** — claims about them are not supported by "
+          "this report; state results as applying to the tested set only")
+    if output_info.get("n_tied_stat_values") is not None:
+        a(f"- Tied Wald statistics: "
+          f"{output_info.get('n_tied_stat_values')} feature(s) share a test "
+          "statistic with at least one other feature (max multiplicity "
+          f"{output_info.get('max_tie_multiplicity')}); "
+          f"{output_info.get('n_duplicate_gene_symbols')} duplicate gene "
+          "symbol(s) in the tested set — ties and duplicate symbols are "
+          "properties of the annotation, not of the data")
     a(f"- Significant at padj < {classification.get('alpha')}: "
       f"**{classification.get('n_significant')}** "
       f"({classification.get('n_up')} up, "

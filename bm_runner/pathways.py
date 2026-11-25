@@ -285,6 +285,10 @@ def run_gsea(de_table_path: Path, gene_sets_path: Path, out_dir: Path, *,
         "gene_sets": str(gene_sets_path),
         "gene_set_sha256": gene_set["sha256"],
         "permutation_num": int(permutations),
+        "permutation_type": "gene_set",
+        "permutation_scope": ("gene labels are permuted within the ranked "
+                              "list; no sample or phenotype permutation is "
+                              "performed by prerank"),
         "seed": int(seed),
         "min_size": int(min_size),
         "max_size": int(max_size),
@@ -326,6 +330,7 @@ def run_gsea(de_table_path: Path, gene_sets_path: Path, out_dir: Path, *,
         "parent_de_table_sha256": _file_sha(de_table_path),
         "gene_set": {**gene_set, "manifest": manifest},
         "params": {"rank_column": "stat", "permutation_num": int(permutations),
+                   "permutation_type": "gene_set",
                    "seed": int(seed), "min_size": int(min_size),
                    "max_size": int(max_size), "threads": THREADS,
                    "species": species},
@@ -396,7 +401,13 @@ def run_ora(de_table_path: Path, gene_sets_path: Path, out_dir: Path, *,
         if not query_bg:
             provenance_rows[direction] = {"query_size": len(query),
                                           "query_in_background": 0,
-                                          "terms_tested": 0}
+                                          "terms_tested": 0,
+                                          "n_background_genes": len(background),
+                                          "background_definition":
+                                              "genes present in the DE table "
+                                              "AND in at least one library term",
+                                          "fold_denominator":
+                                              "query_in_background"}
             continue
         for term, genes in terms.items():
             term_bg = set(genes) & background
@@ -427,7 +438,13 @@ def run_ora(de_table_path: Path, gene_sets_path: Path, out_dir: Path, *,
                 rows[index]["padj"] = float(qv)
         provenance_rows[direction] = {"query_size": len(query),
                                       "query_in_background": N,
-                                      "terms_tested": len(tested)}
+                                      "terms_tested": len(tested),
+                                      "n_background_genes": M,
+                                      "background_definition":
+                                          "genes present in the DE table AND "
+                                          "in at least one library term",
+                                      "fold_denominator":
+                                          "query_in_background"}
 
     if rows:
         frame = pd.DataFrame(rows)
