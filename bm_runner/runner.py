@@ -6,7 +6,10 @@ a provenance record that the server can check independently:
 
   * bulk RNA-seq counts: raw integer counts, or salmon/kallisto estimated
     counts summed per gene and rounded (declared in provenance)
-  * two groups, unpaired, no batch adjustment
+  * two groups; unpaired ``~condition`` or donor-blocked
+    ``~donor + condition`` when the sheet names a subject column
+    (donor / subject_id / patient_id / …, see DONOR_COLUMNS); no batch
+    adjustment
   * the D23 ``bulk_wald_poscounts_raw_v1`` engine profile, pydeseq2 0.5.4
 
 Outputs, all under --out:
@@ -38,7 +41,7 @@ import pandas as pd
 from . import de, figures, quant, report
 from .errors import Refusal
 
-RUNNER_VERSION = "2.3.1"
+RUNNER_VERSION = "2.4.0"
 PINNED_ENGINE = {"pydeseq2": de.ENGINE_VERSION}
 TRACKED_PACKAGES = ("pydeseq2", "pandas", "numpy", "anndata", "scipy", "psutil")
 MAX_GENES = 70_000
@@ -175,8 +178,31 @@ def _read_counts(path: Path,
     return numeric.astype("int64").T, symbols  # samples x genes
 
 
-def _check_design(sheet: pd.DataFrame, numerator: str, denominator: str,
-                  *, paired: bool) -> dict:
+# Subject-level keys that name the biological unit measured twice. A sheet
+# carrying one of these columns declares a paired/donor-blocked design. A
+# per-sample technical id in such a column cannot pair anything and is
+# refused, so it can never degrade silently. Ported from the 2.2.0 product
+# line (which mirrors the server's ``core/factor_matrix.py`` blocking keys).
+DONOR_COLUMNS = tuple(sorted({
+    "animal", "animal_id", "case_id", "donor", "donor_id", "individual",
+    "individual_id", "patient", "patient_id", "person", "person_id",
+    "subject", "subject_id", "participant", "participant_id", "pair_id",
+    "mouse_id", "rat_id",
+    # Cell-line wells: replicate blocking for paired replicate measurements.
+    "replicate", "rep",
+}))
+
+# v2.4 design review: a paired fit needs at least 3 complete donor pairs so
+# the residual degrees of freedom (n_pairs - 1) stay >= 2.
+MIN_PAIRS = 3
+
+
+def _donor_column(sheet: pd.DataFrame) -> str | None:
+    return next((c for c in sheet.columns
+                 if c.casefold() in DONOR_COLUMNS), None)
+
+
+def _check_design(sheet: pd.DataFrame, numerator: str, denominator: str) -> dict:
     levels = sorted(sheet["condition"].unique())
     if len(levels) != 2:
         raise Refusal("DESIGN_UNSUPPORTED",
@@ -194,16 +220,59 @@ def _check_design(sheet: pd.DataFrame, numerator: str, denominator: str,
                       "each group needs at least two samples",
                       {"sizes": {k: int(v) for k, v in sizes.items()}})
     lowered = {c.casefold() for c in sheet.columns}
-    if paired or "subject_id" in lowered or "pair_id" in lowered:
-        raise Refusal("DESIGN_UNSUPPORTED",
-                      "paired designs are not supported in V1")
     if "batch" in lowered:
         batches = sorted(set(sheet["batch"].astype(str)))
         if len(batches) > 1:
             raise Refusal("DESIGN_UNSUPPORTED",
-                          "batch adjustment is not supported in V1",
+                          "batch adjustment is not supported — if this "
+                          "column names the paired subject rather than a "
+                          "technical batch, rename it to donor / subject_id "
+                          "/ patient_id / individual so it is blocked "
+                          "instead of dropped",
                           {"batches": batches[:10]})
-    return {"levels": levels, "sizes": {k: int(v) for k, v in sizes.items()}}
+
+    base = {"levels": levels, "sizes": {k: int(v) for k, v in sizes.items()},
+            "paired": False, "design": "~condition", "donor_column": None}
+    donor_col = _donor_column(sheet)
+    if donor_col is None:
+        return base
+
+    # pandas turns an empty cell into NaN, and NaN.astype(str) is the string
+    # "nan" — a donor called "nan" would silently become a real blocking
+    # level. Catch missing cells before the cast.
+    raw_donors = sheet[donor_col]
+    blank = raw_donors.isna() | raw_donors.astype(str).str.strip().eq("")
+    if blank.any():
+        raise Refusal(
+            "DESIGN_UNSUPPORTED",
+            f"sheet has a {donor_col} column with blank values",
+            {"column": donor_col,
+             "blank_for": sorted(sheet["sample_id"][blank])[:20]})
+    donors = raw_donors.astype(str).str.strip()
+    per_donor = sheet.groupby(donors)["condition"].nunique()
+    spanning = sorted(per_donor[per_donor >= 2].index)
+    confined = sorted(per_donor[per_donor < 2].index)
+    if confined:
+        # A donor with samples in one condition only is confounded with that
+        # condition: the donor term would swallow part of the effect. Refuse
+        # rather than silently degrade to a partial pairing.
+        raise Refusal(
+            "DESIGN_UNSUPPORTED",
+            "donor appears in only one condition, so it cannot be blocked",
+            {"column": donor_col, "donors": confined[:20]})
+    if len(spanning) < MIN_PAIRS:
+        raise Refusal(
+            "DESIGN_UNSUPPORTED",
+            f"paired design needs at least {MIN_PAIRS} donors measured in "
+            "both conditions (residual degrees of freedom would otherwise "
+            "be too low for a meaningful fit)",
+            {"column": donor_col, "n_donors": int(len(per_donor)),
+             "n_spanning": int(len(spanning))})
+    return {**base, "paired": True, "design": "~donor + condition",
+            "donor_column": donor_col, "n_donors": int(len(spanning)),
+            "n_pairs": int(len(spanning)),
+            "samples_per_donor": {str(k): int(v) for k, v in
+                                  donors.value_counts().sort_index().items()}}
 
 
 class _RssSampler:
@@ -358,16 +427,23 @@ def run(counts_path: Path, sheet_path: Path, numerator: str,
         "classification": profile["classification"],
         "shrinkage": profile["shrinkage"],
         "n_cpus": n_cpus,
-        "design": "~condition",
-        "paired": False,
         "batch": False,
-        "reference_level_first": True,
+        # T21x-008: the baseline is the semantic denominator, always — never
+        # alphabetical. The old ``reference_level_first`` field name claimed
+        # this while the implementation did the opposite; the policy field is
+        # now named for what the engine actually does.
+        "design_baseline_policy": "semantic_role_denominator_first",
         "significance": SIGNIFICANCE,
     }
 
     sheet = _read_sheet(sheet_path)
     counts, symbols = _read_counts(counts_path, sheet["sample_id"].tolist())
-    design = _check_design(sheet, numerator, denominator, paired=False)
+    design = _check_design(sheet, numerator, denominator)
+    frozen_params["design"] = design["design"]
+    frozen_params["paired"] = design["paired"]
+    if design["paired"]:
+        frozen_params["donor_column"] = design["donor_column"]
+        frozen_params["n_pairs"] = design["n_pairs"]
     log(f"read {counts_path.name}: {counts.shape[1]} genes x {counts.shape[0]} samples")
     if input_transform:
         log(f"input transform: {input_transform.get('type', 'unknown')}")
@@ -378,12 +454,19 @@ def run(counts_path: Path, sheet_path: Path, numerator: str,
     params_sha = _sha256_bytes(json.dumps(frozen_params, sort_keys=True,
                                          separators=(",", ":")).encode())
 
-    conditions = sheet.set_index("sample_id").loc[counts.index, "condition"]
+    indexed = sheet.set_index("sample_id")
+    conditions = indexed.loc[counts.index, "condition"]
+    donors = None
+    if design["paired"]:
+        donors = indexed.loc[counts.index, design["donor_column"]].astype(str).str.strip()
+        log(f"paired design: donor-blocked on {design['donor_column']} "
+            f"({design['n_pairs']} pairs)")
 
     sampler = _RssSampler()
     try:
         with sampler:
-            fit = de.fit(counts, conditions, numerator, denominator, n_cpus=n_cpus)
+            fit = de.fit(counts, conditions, numerator, denominator,
+                         n_cpus=n_cpus, donors=donors)
     except de.NoTestableGenes as exc:
         raise Refusal(
             "NO_TESTABLE_GENES",
@@ -530,7 +613,7 @@ def validate_inputs(quant_dir: Path | None, tx2gene_path: Path | None,
         counts, symbols = _read_counts(
             counts_path, sheet["sample_id"].tolist())
         source = {"type": "counts", "counts": str(counts_path)}
-    design = _check_design(sheet, numerator, denominator, paired=False)
+    design = _check_design(sheet, numerator, denominator)
     conditions = sheet.set_index("sample_id").loc[counts.index, "condition"]
     filtered, filter_stats = de.filter_by_expr(counts, conditions)
     if filtered.shape[1] == 0:

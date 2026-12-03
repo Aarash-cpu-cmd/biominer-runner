@@ -205,13 +205,17 @@ def test_runner_refuses_unsupported_designs(tmp_path):
         R.run(counts_path, sheet_path, "treated", "control", tmp_path / "o1")
     assert exc.value.code == "DESIGN_UNSUPPORTED"
 
+    # 2.4.0: a sheet naming a subject column with >= 3 complete pairs is a
+    # VALID donor-blocked design and runs with ``~donor + condition``; the
+    # refusal matrix for broken pairings lives in test_paired_design.py.
     paired = SHEET.copy()
     paired["subject_id"] = ["a", "b", "c", "a", "b", "c"]
     sheet_path = tmp_path / "paired.tsv"
     paired.to_csv(sheet_path, sep="\t", index=False)
-    with pytest.raises(R.Refusal) as exc:
-        R.run(counts_path, sheet_path, "treated", "control", tmp_path / "o2")
-    assert "paired" in exc.value.message
+    prov = R.run(counts_path, sheet_path, "treated", "control", tmp_path / "o2")
+    assert prov["params"]["paired"] is True
+    assert prov["params"]["design"] == "~donor + condition"
+    assert prov["params"]["donor_column"] == "subject_id"
 
     batched = SHEET.copy()
     batched["batch"] = ["b1", "b2", "b1", "b2", "b1", "b2"]

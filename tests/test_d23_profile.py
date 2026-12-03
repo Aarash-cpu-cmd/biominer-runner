@@ -96,7 +96,7 @@ def test_reference_level_is_first_even_when_alphabetically_later(tmp_path):
     legacy = de.fit(counts.T, conds, "a_treat", "z_ctrl",
                     n_cpus=1, legacy=True)
     assert legacy["table"].loc["G0000", "log2FoldChange"] > 1.0
-    assert prov["params"]["reference_level_first"] is True
+    assert prov["params"]["design_baseline_policy"] == "semantic_role_denominator_first"
     assert prov["classification"]["n_up"] > 0
 
 

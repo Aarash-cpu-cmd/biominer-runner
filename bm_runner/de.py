@@ -210,7 +210,8 @@ def _make_inference(n_cpus: int):
 
 def fit_core(counts: pd.DataFrame, conditions: pd.Series, numerator: str,
              denominator: str, *, n_cpus: int = N_CPUS_DEFAULT,
-             legacy: bool = False, shrink: bool = SHRINKAGE_DEFAULT):
+             legacy: bool = False, shrink: bool = SHRINKAGE_DEFAULT,
+             donors: pd.Series | None = None):
     """Shared frozen fit: canonical reduction order + stable MAP inference.
 
     Returns ``(table, dds, stats, filter_stats, effective, nonfinite)``.
@@ -250,33 +251,46 @@ def fit_core(counts: pd.DataFrame, conditions: pd.Series, numerator: str,
     sample_order = np.argsort(filtered.index.to_numpy(), kind="stable")
     canon = filtered.iloc[sample_order, gene_order]
 
-    # F_C2 fix (I5 label-swap invariance): canonical contrast baseline. The two
-    # condition levels are ordered alphabetically for the INTERNAL fit, so a
-    # numerator/denominator swap reuses the IDENTICAL design parameterization
-    # and fit (bit-identical mu / dispersions / beta). The requested contrast
-    # direction is then applied as an EXACT sign flip on log2FoldChange and
-    # stat below (lfcSE, baseMean, pvalue, padj are direction-invariant). This
-    # removes the reparameterization noise that otherwise cascades
-    # genewise -> trend -> MAP under a baseline flip (c2_c: MoM ~1e-13 ->
-    # genewise max_rel 7.0 on a near-zero-dispersion gene -> MAP 3.4e-5).
-    # formulaic uses the first categorical level as the baseline; we fix it
-    # canonically rather than to the denominator so both directions share one
-    # numerical fit. The output contrast is still exactly numerator-vs-denominator.
-    levels = sorted([str(numerator), str(denominator)])
-    canon_den, canon_num = levels[0], levels[1]
+    # T21x-008 fix (2.4.0): semantic-role baseline. The design parameterization
+    # uses the DENOMINATOR as the reference level regardless of how the labels
+    # are spelled, because the denominator is the semantic reference the user
+    # asked for. The previous alphabetical-canonical ordering made the internal
+    # baseline depend on label SPELLING, so the same experiment relabelled
+    # ("control" vs "untreated") could flip the parameterization and produce
+    # different significant-gene counts (bench evidence: 93 vs 179). With the
+    # semantic-role baseline the parameterization is invariant under relabelling,
+    # and the coefficient direction is numerator-vs-denominator by construction
+    # (positive log2FoldChange = up in the numerator), so no sign flip is needed.
+    # Trade-off accepted by owner decision: a numerator/denominator SWAP now
+    # reparameterizes the fit, so swap-invariance is approximate rather than
+    # bit-exact — a swap is a different scientific question, while a relabel
+    # is the same one. formulaic uses the first categorical level as baseline.
+    canon_den, canon_num = str(denominator), str(numerator)
     cond = conditions.loc[canon.index]
-    meta = pd.DataFrame({
+    columns: dict[str, pd.Categorical] = {
         "condition": pd.Categorical(
             cond.astype(str),
             categories=[canon_den, canon_num],
         )
-    }, index=cond.index)
+    }
+    design = "~condition"
+    if donors is not None:
+        donor_values = donors.loc[canon.index].astype(str)
+        if donor_values.nunique() < 2:
+            raise ValueError("paired fit needs at least two donors")
+        # Donor labels carry no semantic role, so sorted categories give the
+        # canonical ordering: sample reordering or donor renaming cannot change
+        # the model matrix parameterization.
+        columns["donor"] = pd.Categorical(
+            donor_values, categories=sorted(donor_values.unique()))
+        design = "~donor + condition"
+    meta = pd.DataFrame(columns, index=cond.index)
 
     inference = _make_inference(n_cpus)
     dds = DeseqDataSet(
         counts=canon,
         metadata=meta,
-        design="~condition",
+        design=design,
         refit_cooks=bool(FIT_DEFAULTS["refit_cooks"]),
         size_factors_fit_type=FIT_DEFAULTS["size_factors_fit_type"],
         low_memory=bool(FIT_DEFAULTS["low_memory"]),
@@ -323,11 +337,9 @@ def fit_core(counts: pd.DataFrame, conditions: pd.Series, numerator: str,
         lfcSE = pd.to_numeric(table["lfcSE"], errors="coerce")
         lfc = pd.to_numeric(table["log2FoldChange"], errors="coerce")
         table["stat"] = lfc / lfcSE.replace(0, np.nan)
-    # Apply the requested contrast direction as an exact sign flip when it is
-    # reversed relative to the canonical baseline (I5 invariance by construction).
-    if str(numerator) == canon_den:
-        table["log2FoldChange"] = -table["log2FoldChange"]
-        table["stat"] = -table["stat"]
+    # Direction contract: with the semantic-role baseline (T21x-008 fix) the
+    # coefficient is numerator-vs-denominator by construction — positive
+    # log2FoldChange means up in the numerator. No sign flip is ever applied.
 
     requested_fit = getattr(dds, "fit_type", None)
     effective_fit = dds.uns.get("disp_function_type") or requested_fit
@@ -342,6 +354,9 @@ def fit_core(counts: pd.DataFrame, conditions: pd.Series, numerator: str,
         "shrinkage_applied": bool(shrink_applied),
         "shrinkage_method": "apeglm" if shrink_applied else None,
         "filter_method": filter_stats.get("method", "legacy_count_prefilter"),
+        "design": design,
+        "n_donors": 0 if donors is None else int(donors.astype(str).nunique()),
+        "design_baseline_policy": "semantic_role_denominator_first",
     }
 
     nonfinite = {}
@@ -356,17 +371,21 @@ def fit_core(counts: pd.DataFrame, conditions: pd.Series, numerator: str,
 
 def fit(counts: pd.DataFrame, conditions: pd.Series, numerator: str,
         denominator: str, *, n_cpus: int = N_CPUS_DEFAULT,
-        legacy: bool = False, shrink: bool = SHRINKAGE_DEFAULT) -> dict:
+        legacy: bool = False, shrink: bool = SHRINKAGE_DEFAULT,
+        donors: pd.Series | None = None) -> dict:
     """Fit the profile and return the raw result table plus details.
 
     ``counts`` is samples x genes (integer); ``conditions`` is indexed by the
     same sample ids. ``numerator`` is the tested level and ``denominator`` is
     the reference level. Default (v2): filterByExpr-framework filtering + apeglm
     shrinkage. ``legacy=True`` reproduces the v1 ad-hoc prefilter, no shrinkage.
+    When ``donors`` is given (indexed like ``conditions``) the donor is modelled
+    as a blocking factor (``~donor + condition``): paired samples share a donor
+    and the donor baseline is removed before the condition effect is estimated.
     """
     table, _dds, _stats, filter_stats, effective, nonfinite = fit_core(
         counts, conditions, numerator, denominator, n_cpus=n_cpus,
-        legacy=legacy, shrink=shrink)
+        legacy=legacy, shrink=shrink, donors=donors)
     return {
         "table": table,
         "filter": filter_stats,
