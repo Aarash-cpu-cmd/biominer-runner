@@ -1,0 +1,534 @@
+{
+  "schema": "bm_report_text_audit_v1",
+  "created_at": "2026-11-23T23:06:27Z",
+  "run_dir": "D:\\111\\wb_test\\airway_de",
+  "contrast": {
+    "numerator": "treated",
+    "denominator": "control",
+    "direction": "treated_vs_control"
+  },
+  "runner_version": "2.1.0",
+  "scope": {
+    "n_features_input": 64102,
+    "n_tested": 17199,
+    "n_dropped": 46903,
+    "retention": 0.2683,
+    "transcriptome_wide_supportable": false,
+    "reason": "filtered matrix: most quantified features are not tested"
+  },
+  "pca": {
+    "pc1_pct": 30.9,
+    "pc2_pct": 27.7,
+    "n_samples": 8,
+    "genes_used": 500,
+    "basis": "log-CPM, top-variance genes, SVD",
+    "batch_verdict_supportable": false
+  },
+  "pathways": [
+    {
+      "kind": "gsea",
+      "engine": "gseapy",
+      "library": "go_bp",
+      "library_version": "2023",
+      "library_terms": 5407,
+      "n_tested": 2096,
+      "n_sig_fdr_0_05": 24,
+      "permutation_num": 1000,
+      "seed": 42,
+      "n_result_rows": 2096,
+      "n_unique_terms": 2096,
+      "lfc_threshold": null,
+      "background_size": null
+    },
+    {
+      "kind": "ora",
+      "engine": "hypergeometric",
+      "library": "go_bp",
+      "library_version": "2023",
+      "library_terms": 5407,
+      "n_tested": 10786,
+      "n_sig_fdr_0_05": 9,
+      "permutation_num": null,
+      "seed": null,
+      "n_result_rows": 10786,
+      "n_unique_terms": 5393,
+      "lfc_threshold": 1.0,
+      "background_size": 10140
+    }
+  ],
+  "coverage_claim": null,
+  "noncoding": {
+    "n_detected": 58,
+    "genes": [
+      {
+        "gene": "ENSG00000199332",
+        "symbol": "Y_RNA",
+        "class": "Y RNA",
+        "baseMean": 11.08003597,
+        "log2FoldChange": -0.6463363603,
+        "padj": 0.3994898903
+      },
+      {
+        "gene": "ENSG00000200090",
+        "symbol": "Y_RNA",
+        "class": "Y RNA",
+        "baseMean": 7.647476447,
+        "log2FoldChange": -0.7386418941,
+        "padj": 0.5300101529
+      },
+      {
+        "gene": "ENSG00000207425",
+        "symbol": "Y_RNA",
+        "class": "Y RNA",
+        "baseMean": 17.05031459,
+        "log2FoldChange": 0.2966200979,
+        "padj": 0.7635555606
+      },
+      {
+        "gene": "ENSG00000201217",
+        "symbol": "Y_RNA",
+        "class": "Y RNA",
+        "baseMean": 6.907791475,
+        "log2FoldChange": 0.4381829376,
+        "padj": 0.7779666154
+      },
+      {
+        "gene": "ENSG00000206927",
+        "symbol": "Y_RNA",
+        "class": "Y RNA",
+        "baseMean": 9.776068316,
+        "log2FoldChange": 0.2615575752,
+        "padj": 0.8375926407
+      },
+      {
+        "gene": "ENSG00000206706",
+        "symbol": "Y_RNA",
+        "class": "Y RNA",
+        "baseMean": 10.63426239,
+        "log2FoldChange": 0.2137661024,
+        "padj": 0.8768570993
+      },
+      {
+        "gene": "ENSG00000207294",
+        "symbol": "Y_RNA",
+        "class": "Y RNA",
+        "baseMean": 9.879189766,
+        "log2FoldChange": 0.0225053765,
+        "padj": 0.9903926629
+      },
+      {
+        "gene": "ENSG00000255090",
+        "symbol": "MIR100HG",
+        "class": "miRNA host",
+        "baseMean": 87.08622752,
+        "log2FoldChange": -0.8704416968,
+        "padj": 0.06966776517
+      },
+      {
+        "gene": "ENSG00000225206",
+        "symbol": "MIR137HG",
+        "class": "miRNA host",
+        "baseMean": 37.46436622,
+        "log2FoldChange": 0.1209852384,
+        "padj": 0.9044694219
+      },
+      {
+        "gene": "ENSG00000249669",
+        "symbol": "MIR143HG",
+        "class": "miRNA host",
+        "baseMean": 83.18728543,
+        "log2FoldChange": 0.3608818313,
+        "padj": 0.5084975523
+      },
+      {
+        "gene": "ENSG00000234883",
+        "symbol": "MIR155HG",
+        "class": "miRNA host",
+        "baseMean": 18.274037,
+        "log2FoldChange": -0.8215215734,
+        "padj": 0.2381627074
+      },
+      {
+        "gene": "ENSG00000215417",
+        "symbol": "MIR17HG",
+        "class": "miRNA host",
+        "baseMean": 7.683056551,
+        "log2FoldChange": 0.7784463115,
+        "padj": 0.4290355293
+      },
+      {
+        "gene": "ENSG00000207721",
+        "symbol": "MIR186",
+        "class": "miRNA host",
+        "baseMean": 19.80250139,
+        "log2FoldChange": 0.1417700482,
+        "padj": 0.8789094769
+      },
+      {
+        "gene": "ENSG00000247095",
+        "symbol": "MIR210HG",
+        "class": "miRNA host",
+        "baseMean": 186.18961,
+        "log2FoldChange": 0.4173603931,
+        "padj": 0.5087757834
+      },
+      {
+        "gene": "ENSG00000207949",
+        "symbol": "MIR214",
+        "class": "miRNA host",
+        "baseMean": 36.08941664,
+        "log2FoldChange": -0.4069631024,
+        "padj": 0.3766668029
+      },
+      {
+        "gene": "ENSG00000207870",
+        "symbol": "MIR221",
+        "class": "miRNA host",
+        "baseMean": 8.647442499,
+        "log2FoldChange": 0.221471976,
+        "padj": 0.892361519
+      },
+      {
+        "gene": "ENSG00000270069",
+        "symbol": "MIR222HG",
+        "class": "miRNA host",
+        "baseMean": 225.4501974,
+        "log2FoldChange": -0.1354881272,
+        "padj": 0.7160260797
+      },
+      {
+        "gene": "ENSG00000186594",
+        "symbol": "MIR22HG",
+        "class": "miRNA host",
+        "baseMean": 1380.157823,
+        "log2FoldChange": 0.8352063964,
+        "padj": 5.825182405e-08
+      },
+      {
+        "gene": "ENSG00000207864",
+        "symbol": "MIR27B",
+        "class": "miRNA host",
+        "baseMean": 8.432428882,
+        "log2FoldChange": 0.6853240403,
+        "padj": 0.6341832287
+      },
+      {
+        "gene": "ENSG00000171889",
+        "symbol": "MIR31HG",
+        "class": "miRNA host",
+        "baseMean": 33.43129878,
+        "log2FoldChange": -0.01972303659,
+        "padj": 0.9858089416
+      },
+      {
+        "gene": "ENSG00000172965",
+        "symbol": "MIR4435-2HG",
+        "class": "miRNA host",
+        "baseMean": 985.0098164,
+        "log2FoldChange": -0.2258240477,
+        "padj": 0.6832470929
+      },
+      {
+        "gene": "ENSG00000247516",
+        "symbol": "MIR4458HG",
+        "class": "miRNA host",
+        "baseMean": 82.29380557,
+        "log2FoldChange": -0.1516534074,
+        "padj": 0.7691980106
+      },
+      {
+        "gene": "ENSG00000264109",
+        "symbol": "MIR4712",
+        "class": "miRNA host",
+        "baseMean": 12.09195102,
+        "log2FoldChange": 0.2270052202,
+        "padj": 0.8607537365
+      },
+      {
+        "gene": "ENSG00000223749",
+        "symbol": "MIR503HG",
+        "class": "miRNA host",
+        "baseMean": 251.5437241,
+        "log2FoldChange": -0.4706719525,
+        "padj": 0.4927002102
+      },
+      {
+        "gene": "ENSG00000207770",
+        "symbol": "MIR568",
+        "class": "miRNA host",
+        "baseMean": 13.78461252,
+        "log2FoldChange": -0.1180710668,
+        "padj": 0.9200578038
+      },
+      {
+        "gene": "ENSG00000207650",
+        "symbol": "MIR570",
+        "class": "miRNA host",
+        "baseMean": 13.19275317,
+        "log2FoldChange": -0.1743382049,
+        "padj": 0.9043516575
+      },
+      {
+        "gene": "ENSG00000236901",
+        "symbol": "MIR600HG",
+        "class": "miRNA host",
+        "baseMean": 18.91523328,
+        "log2FoldChange": 0.2066125165,
+        "padj": 0.8958610677
+      },
+      {
+        "gene": "ENSG00000207652",
+        "symbol": "MIR621",
+        "class": "miRNA host",
+        "baseMean": 14.01517477,
+        "log2FoldChange": -0.06285004657,
+        "padj": 0.9587550862
+      },
+      {
+        "gene": "ENSG00000207561",
+        "symbol": "MIR635",
+        "class": "miRNA host",
+        "baseMean": 80.63064827,
+        "log2FoldChange": 0.740139264,
+        "padj": 0.06336840137
+      },
+      {
+        "gene": "ENSG00000228340",
+        "symbol": "MIR646HG",
+        "class": "miRNA host",
+        "baseMean": 5.694559372,
+        "log2FoldChange": -0.3961001116,
+        "padj": 0.8751436235
+      },
+      {
+        "gene": "ENSG00000207554",
+        "symbol": "MIR647",
+        "class": "miRNA host",
+        "baseMean": 6.433603317,
+        "log2FoldChange": -0.2987483818,
+        "padj": 0.8716684881
+      },
+      {
+        "gene": "ENSG00000211574",
+        "symbol": "MIR770",
+        "class": "miRNA host",
+        "baseMean": 10.99533523,
+        "log2FoldChange": -1.656305964,
+        "padj": 0.02843865321
+      },
+      {
+        "gene": "ENSG00000215386",
+        "symbol": "MIR99AHG",
+        "class": "miRNA host",
+        "baseMean": 101.9602784,
+        "log2FoldChange": -1.37595899,
+        "padj": 1.039494951e-07
+      },
+      {
+        "gene": "ENSG00000197182",
+        "symbol": "MIRLET7BHG",
+        "class": "miRNA host",
+        "baseMean": 90.71826786,
+        "log2FoldChange": 0.09912761067,
+        "padj": 0.8265075411
+      },
+      {
+        "gene": "ENSG00000211459",
+        "symbol": "MT-RNR1",
+        "class": "rRNA",
+        "baseMean": 13852.19013,
+        "log2FoldChange": -0.1803293332,
+        "padj": 0.8516868576
+      },
+      {
+        "gene": "ENSG00000210082",
+        "symbol": "MT-RNR2",
+        "class": "rRNA",
+        "baseMean": 108431.8117,
+        "log2FoldChange": -0.06421929376,
+        "padj": 0.9484075487
+      },
+      {
+        "gene": "ENSG00000244056",
+        "symbol": "RN7SL417P",
+        "class": "rRNA",
+        "baseMean": 15.70667227,
+        "log2FoldChange": -0.760926609,
+        "padj": 0.1856639918
+      },
+      {
+        "gene": "ENSG00000263740",
+        "symbol": "RN7SL4P",
+        "class": "rRNA",
+        "baseMean": 162.93462,
+        "log2FoldChange": 0.2453144724,
+        "padj": 0.9240612453
+      },
+      {
+        "gene": "ENSG00000265735",
+        "symbol": "RN7SL5P",
+        "class": "rRNA",
+        "baseMean": 143.9525714,
+        "log2FoldChange": -0.09103669121,
+        "padj": null
+      },
+      {
+        "gene": "ENSG00000263432",
+        "symbol": "RN7SL689P",
+        "class": "rRNA",
+        "baseMean": 13.36283211,
+        "log2FoldChange": -0.5198906033,
+        "padj": 0.5403824337
+      },
+      {
+        "gene": "ENSG00000243015",
+        "symbol": "RN7SL737P",
+        "class": "rRNA",
+        "baseMean": 8.663475316,
+        "log2FoldChange": 0.07486615526,
+        "padj": 0.9696403505
+      },
+      {
+        "gene": "ENSG00000252149",
+        "symbol": "RNA5SP315",
+        "class": "rRNA",
+        "baseMean": 7.045196193,
+        "log2FoldChange": -0.3625055058,
+        "padj": 0.807316735
+      },
+      {
+        "gene": "ENSG00000222108",
+        "symbol": "RNA5SP317",
+        "class": "rRNA",
+        "baseMean": 6.690577768,
+        "log2FoldChange": -0.9217005647,
+        "padj": 0.3952642134
+      },
+      {
+        "gene": "ENSG00000206652",
+        "symbol": "RNU1-1",
+        "class": "snRNA",
+        "baseMean": 4.504853305,
+        "log2FoldChange": -1.136994368,
+        "padj": 0.4642591379
+      },
+      {
+        "gene": "ENSG00000207005",
+        "symbol": "RNU1-2",
+        "class": "snRNA",
+        "baseMean": 4.282308086,
+        "log2FoldChange": -1.394201,
+        "padj": 0.3624423949
+      },
+      {
+        "gene": "ENSG00000206596",
+        "symbol": "RNU1-27P",
+        "class": "snRNA",
+        "baseMean": 4.142612773,
+        "log2FoldChange": -1.175934977,
+        "padj": 0.5080047091
+      },
+      {
+        "gene": "ENSG00000206588",
+        "symbol": "RNU1-28P",
+        "class": "snRNA",
+        "baseMean": 4.330387802,
+        "log2FoldChange": -1.006234041,
+        "padj": 0.5728640594
+      },
+      {
+        "gene": "ENSG00000207513",
+        "symbol": "RNU1-3",
+        "class": "snRNA",
+        "baseMean": 4.265266957,
+        "log2FoldChange": -1.235624096,
+        "padj": 0.4809175076
+      },
+      {
+        "gene": "ENSG00000207389",
+        "symbol": "RNU1-4",
+        "class": "snRNA",
+        "baseMean": 4.265266957,
+        "log2FoldChange": -1.235624096,
+        "padj": 0.4809175076
+      },
+      {
+        "gene": "ENSG00000252498",
+        "symbol": "RNU6-1016P",
+        "class": "snRNA",
+        "baseMean": 5.3743995,
+        "log2FoldChange": -0.5302743362,
+        "padj": 0.7312176407
+      },
+      {
+        "gene": "ENSG00000206685",
+        "symbol": "RNU6-1189P",
+        "class": "snRNA",
+        "baseMean": 3.920274318,
+        "log2FoldChange": -1.016915391,
+        "padj": 0.8048027234
+      },
+      {
+        "gene": "ENSG00000221340",
+        "symbol": "RNU6ATAC18P",
+        "class": "snRNA",
+        "baseMean": 6.044997637,
+        "log2FoldChange": 0.7979770307,
+        "padj": 0.6174667874
+      },
+      {
+        "gene": "ENSG00000252645",
+        "symbol": "RNU7-111P",
+        "class": "snRNA",
+        "baseMean": 27.69472055,
+        "log2FoldChange": 0.08388453398,
+        "padj": 0.9485849439
+      },
+      {
+        "gene": "ENSG00000206737",
+        "symbol": "RNVU1-18",
+        "class": "snRNA",
+        "baseMean": 4.432967153,
+        "log2FoldChange": -1.452227751,
+        "padj": 0.3063400858
+      },
+      {
+        "gene": "ENSG00000202343",
+        "symbol": "SNORA2",
+        "class": "snoRNA",
+        "baseMean": 8.007745163,
+        "log2FoldChange": 1.00789248,
+        "padj": 0.4090169197
+      },
+      {
+        "gene": "ENSG00000200534",
+        "symbol": "SNORA33",
+        "class": "snoRNA",
+        "baseMean": 7.55222841,
+        "log2FoldChange": 0.1335841937,
+        "padj": 0.9309625772
+      },
+      {
+        "gene": "ENSG00000239149",
+        "symbol": "SNORA59A",
+        "class": "snoRNA",
+        "baseMean": 6.627946069,
+        "log2FoldChange": 1.010650309,
+        "padj": 0.4180664707
+      },
+      {
+        "gene": "ENSG00000212232",
+        "symbol": "SNORD17",
+        "class": "snoRNA",
+        "baseMean": 10.0479958,
+        "log2FoldChange": 0.419989587,
+        "padj": 0.755432913
+      }
+    ],
+    "named": {
+      "RNU2-1": null,
+      "SNORD75": null,
+      "SCARNA5": null
+    }
+  }
+}
