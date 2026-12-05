@@ -87,9 +87,18 @@ python -m bm_runner validate \
 
 ## 设计原则：先判断，再计算
 
-runner 只接受冻结支持矩阵内的分析（V1：两组、非配对、无批次；原始整数 counts 或按基因汇总的定量）。对不成立的输入——配对设计缺配对列、TPM/FPKM、样本表错位、组内样本不足等——**结构化拒绝并说明原因**，而不是硬跑出一张漂亮的火山图。找到 0 个显著基因是合法结果，不是失败。
+runner 只接受冻结支持矩阵内的分析（两组、无批次；可选 donor 配对阻断——要求 ≥3 个 donor 且每个 donor 跨两组；原始整数 counts 或按基因汇总的定量）。对不成立的输入——配对设计缺配对列、配对残缺、TPM/FPKM、样本表错位、组内样本不足等——**结构化拒绝并说明原因**，而不是硬跑出一张漂亮的火山图。找到 0 个显著基因是合法结果，不是失败。
 
 每次运行写出 `provenance.json`：输入文件、参数、引擎版本、环境指纹与输出文件逐级 SHA-256。它声明"这些字节、这个对比、这个引擎、这些参数、这台机器"，不声明科学有效性——任何人都可以据哈希独立复核。
+
+## 质量保证：benchmark 验收门
+
+每个发行版在签发前必须通过 [`bench/`](bench/) 的黑盒验收：植入信号回收、配对机制的反事实对照、拒绝矩阵、边界矩阵，以及 GSE225901 金标准回归（对照论文发表的 1473 个显著基因，当前召回 99%、方向一致 100%、log2FC 相关 r=0.998）。方法论与已知盲区见 [docs/VALIDATION.md](docs/VALIDATION.md)（英文）。任何人都可以用同一套刑讯独立复核我们声称的质量：
+
+```bash
+python bench/benchmark.py && python bench/edge_matrix.py
+BIOMINER_REGRESSION=1 python -m pytest tests/test_gse225901_regression.py -v
+```
 
 ## 与 BioMiner 托管服务的关系
 

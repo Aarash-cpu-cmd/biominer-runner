@@ -1,0 +1,9 @@
+sample	condition	cohort	title	donor
+Hislet_1_Ctrl	Ctrl	islet	Hislet_1_Ctrl	1
+Hislet_2_Ctrl	Ctrl	islet	Hislet_2_Ctrl	2
+Hislet_3_Ctrl	Ctrl	islet	Hislet_3_Ctrl	3
+Hislet_4_Ctrl	Ctrl	islet	Hislet_4_Ctrl	4
+Hislet_1_DEXA	DEXA	islet	Hislet_1_DEXA	1
+Hislet_2_DEXA	DEXA	islet	Hislet_2_DEXA	2
+Hislet_3_DEXA	DEXA	islet	Hislet_3_DEXA	3
+Hislet_4_DEXA	DEXA	islet	Hislet_4_DEXA	4
