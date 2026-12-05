@@ -23,3 +23,27 @@ jobs:
           python -m pip install pytest
       - name: Run tests
         run: python -m pytest tests -q
+
+  acceptance:
+    # Black-box release gate: the benchmark drives the *installed* package
+    # through its CLI, never the source tree. Runs the full-chain benchmark,
+    # the edge matrix, and the GSE225901 gold-standard regression.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install the package as users would
+        run: |
+          python -m pip install -r requirements.lock.txt
+          python -m pip install pytest
+          python -m pip install .
+      - name: Full-chain benchmark
+        run: python bench/benchmark.py --out /tmp/bench-out
+      - name: Edge matrix
+        run: python bench/edge_matrix.py
+      - name: Gold-standard regression (GSE225901)
+        env:
+          BIOMINER_REGRESSION: "1"
+        run: python -m pytest tests/test_gse225901_regression.py -v

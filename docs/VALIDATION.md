@@ -64,15 +64,25 @@ catches it.
 
 So the benchmark runs the same count matrix twice. Once with the donor
 column present, once with it deleted — byte-identical input otherwise. The
-two fits **must differ numerically**, and the paired fit must recover more of
-the planted truth. If the fits are identical, the blocking term is decorative
-and the benchmark reports a bug, full stop.
+two fits must differ numerically — **and, the part that actually carries
+evidence, the paired fit must recover more of the planted truth**, aligned
+by gene id, beyond pinned margins. If the fits are identical, the blocking
+term is decorative; if the recovery gap vanishes, the pairing has no power
+advantage; both are bugs, full stop. A counterfactual subprocess that fails
+to run is scored as a bug too — never silently skipped.
 
-The paired chain also rigs the experiment honestly: donor baseline shifts of
-3x/5x/7x are planted, dwarfing the 4x treatment effect. This mirrors reality,
-where inter-donor variation in human samples routinely exceeds treatment
-effects. An engine that cannot block on donor drowns the signal in exactly
-the way real unpaired analyses do.
+The paired chain also rigs the experiment honestly, in a way that took one
+revision to get right. Donor effects are planted **gene-specifically**: each
+gene drifts by its own random factor within each donor. That distinction
+matters — a uniform per-donor multiplier (the suite's first design) is
+exactly what size-factor normalisation absorbs, so the unpaired fit barely
+feels it and the counterfactual cannot evidence any recovery advantage.
+Gene-specific donor drift survives normalisation, mirrors reality — human
+inter-donor variation is gene-heterogeneous and routinely exceeds treatment
+effects — and produces a clean dose-response the suite pins as scenarios:
+at moderate heterogeneity the unpaired fit keeps most of its power (gap 3/24
+planted effects), at strong heterogeneity it is blind (0/24) while the
+paired fit still recovers everything.
 
 Generalised, the principle is: *for every mechanism the software claims, there
 must exist an input pair differing only in that mechanism's precondition, and
@@ -106,24 +116,53 @@ against nature:
 
 **GSE225901** — human pancreatic islets, dexamethasone versus vehicle,
 four donors, paired. The publication (iScience 2023) reports 1473 significant
-genes. That list is as close to ground truth as observational science gets,
-and — critically — the pairing is what makes the signal visible at all:
-without donor blocking the same analysis recovers only about a quarter of
-the set.
+genes — its own detection limit, not ground truth in the strict sense, and
+we treat it accordingly below.
 
-The regression test runs the engine's real pipeline on the real data and
-scores it against the paper. Current standing for engine 2.4.0:
+The regression runs the engine's real pipeline on the real data. Results for
+engine 2.4.0, **each metric with its exact denominator** (they differ, and
+conflating them overstates the case):
 
-- recall **1455/1473 (99%)** of the paper's significant set
-- direction concordance **100%** — not one gene flipped
-- log2 fold-change correlation **Pearson r = 0.998** against the paper's values
-- remaining amplitude shrinkage (mean |log2FC| 0.78 vs 0.72) is the expected,
-  documented behaviour of apeglm shrinkage — a feature, not a deviation
+| metric | value | denominator |
+|---|---|---|
+| recall of the paper's list | **1455/1473 (98.8%)** | all 1473 paper-significant genes |
+| direction concordance | **1456/1456 (100%)** | paper genes with a comparable non-NA effect value on both sides — 17 of 1473 are not in this set |
+| effect-size correlation | **Pearson r = 0.9981** | same 1456-gene subset, not the whole transcriptome |
+| significant calls | **2022** | whole transcriptome |
 
-One dataset is a start, not a proof — we say so openly. The fixture format
-is documented in `tests/data/gse225901/`, and the methodology is designed so
-additional published datasets can be pinned the same way. Contributions of
-further validated fixtures are explicitly welcome.
+Three honest caveats, each of which qualifies the numbers above:
+
+1. **567 of our significant calls are not on the paper's list.** They cannot
+   be called false positives — the paper published nothing about genes it did
+   not call, so neither confirmation nor refutation is possible from the
+   paper alone. Their profile is informative though: well-expressed genes
+   (median baseMean ≈ 387), small effect sizes (median |log2FC| ≈ 0.30),
+   marginally significant padj. That is the signature of genuine weak effects
+   beyond the paper's detection limit — and inconsistent with low-count
+   noise artifacts — but we cannot prove it from this dataset.
+2. **The input is GEO's DESeq2-normalised counts rounded to integers, not
+   raw sequencing counts.** DESeq2 expects raw counts; what this input
+   degradation costs is not separable from methodology differences without
+   the raw deposit.
+3. The amplitude gap on shared genes (mean |log2FC| ≈ 0.72 ours vs ≈ 0.78
+   paper) is consistent with apeglm shrinkage but has **not** been isolated
+   with a shrinkage-off control on identical input. Weakened claim, honestly
+   labelled.
+
+**The counterfactual is the actual evidence for pairing.** Same input matrix,
+same implementation, donor column deleted: recall collapses from 98.8%
+(1455/1473) to **27.0% (398/1473)**, and effect-size correlation from 0.998
+to 0.81 — while direction concordance on the shared subset stays 100% in both
+designs. What separates the designs on this dataset is therefore recall and
+quantitative accuracy, not direction. This is one four-donor dataset: it
+shows pairing *can* be decisive, not that every dataset benefits.
+
+One dataset is a start, not a proof. The fixture, its pinned sha256, its
+input caveats, and the exact commands live in
+`tests/data/gse225901/FIXTURE.md`; the regression test asserts recall,
+concordance, correlation, and the unpaired collapse — a green run means all
+of them, not a cherry-picked subset. Contributions of further validated
+fixtures are explicitly welcome.
 
 ## What this does not cover
 

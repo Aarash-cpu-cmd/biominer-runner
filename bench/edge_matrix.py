@@ -63,13 +63,22 @@ def run_case(tag: str, counts: Path, sheet: Path, out: Path):
 
 
 def expects_structured_refusal(tag: str, r: subprocess.CompletedProcess, code: str) -> None:
-    text = r.stdout + r.stderr
     if r.returncode == 0:
         verdict(tag, False, "run SUCCEEDED, expected structured refusal")
-    elif code in text:
-        verdict(tag, True, f"correct {code} refusal")
+        return
+    try:
+        env = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        verdict(tag, False, f"rc={r.returncode} but stdout not the JSON envelope: {(r.stdout + r.stderr)[-160:]}")
+        return
+    if env.get("ok") is not False:
+        verdict(tag, False, "envelope missing ok:false")
+    elif env.get("code") != code:
+        verdict(tag, False, f"code {env.get('code')!r}, expected {code!r}")
+    elif not env.get("message"):
+        verdict(tag, False, "envelope has empty message")
     else:
-        verdict(tag, False, f"refused but without {code}: {text[-160:]}")
+        verdict(tag, True, f"correct {code} refusal: {env['message'][:60]}")
 
 
 def main() -> int:

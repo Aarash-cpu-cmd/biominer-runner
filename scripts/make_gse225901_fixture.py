@@ -4,13 +4,16 @@ Input (not committed, download from the sources named below):
   counts_all.xlsx   GEO GSE225901 DESeq2-normalised counts, Human_Islets sheet
   mmc2.xlsx         iScience 2023 (PMC10214295) Table S2, Human_Islets sheet
 
-Output (not committed; ~2 MB, regenerate on demand):
+Output (committed — cloning the repo is sufficient to run the regression;
+regenerate only to verify the upstream deposits, then compare sha256 against
+tests/data/gse225901/FIXTURE.md):
   tests/data/gse225901/counts.tsv               wide gene x sample matrix
-  tests/data/gse225901/sheet.tsv                sample/condition/cohort/title/donor
+  tests/data/gse225901/sheet.tsv                sample_id/condition/cohort/title/donor
   tests/data/gse225901/paper_significant.txt    Ensembl ids the paper calls DE
+  tests/data/gse225901/paper_effects.tsv        paper log2FC/padj per significant gene
 
 Run:  py scripts/make_gse225901_fixture.py --src <dir-with-xlsx>
-Then: BIOMINER_REGRESSION=1 py -m pytest tests/test_local_runner/test_gse225901_regression.py
+Then: BIOMINER_REGRESSION=1 py -m pytest tests/test_gse225901_regression.py
 """
 
 from __future__ import annotations
@@ -39,6 +42,8 @@ def main() -> None:
                         default=Path("tests/data/gse225901"))
     args = parser.parse_args()
 
+    args.out.mkdir(parents=True, exist_ok=True)
+
     counts = pd.read_excel(args.src / "counts_all.xlsx",
                            sheet_name="Human_Islets_NormCounts", index_col=0)
     counts = counts[[s for s, _, _ in SAMPLES]]
@@ -47,6 +52,11 @@ def main() -> None:
     paper = pd.read_excel(args.src / "mmc2.xlsx", sheet_name="Human_Islets")
     paper.columns = [str(c).replace("\ufeff", "").strip() for c in paper.columns]
     sig = paper.loc[paper["padj"].lt(0.05), "Ensembl_Gene_ID"].astype(str).unique()
+
+    effects = paper[["Ensembl_Gene_ID", "Gene_Name", "log2FoldChange", "padj"]].copy()
+    effects.columns = ["gene", "gene_name", "paper_log2fc", "paper_padj"]
+    effects = effects.sort_values("gene")
+    effects.to_csv(args.out / "paper_effects.tsv", sep="\t", index=False)
 
     args.out.mkdir(parents=True, exist_ok=True)
     out_counts = counts.round().astype("int64")

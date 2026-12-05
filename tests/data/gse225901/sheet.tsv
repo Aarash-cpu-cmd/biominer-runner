@@ -1,4 +1,4 @@
-sample	condition	cohort	title	donor
+sample_id	condition	cohort	title	donor
 Hislet_1_Ctrl	Ctrl	islet	Hislet_1_Ctrl	1
 Hislet_2_Ctrl	Ctrl	islet	Hislet_2_Ctrl	2
 Hislet_3_Ctrl	Ctrl	islet	Hislet_3_Ctrl	3
