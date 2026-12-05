@@ -10,7 +10,9 @@ a provenance record that the server can check independently:
     ``~donor + condition`` when the sheet names a subject column
     (donor / subject_id / patient_id / …, see DONOR_COLUMNS); no batch
     adjustment
-  * the D23 ``bulk_wald_poscounts_raw_v1`` engine profile, pydeseq2 0.5.4
+  * the ``bulk_wald_filterbyexpr_shrunk_v2`` engine profile, pydeseq2 0.5.2
+    (the legacy ``bulk_wald_poscounts_raw_v1`` path is retained only for
+    historical reproduction)
 
 Outputs, all under --out:
     de_table.tsv       the differential table (tab separated, NA for missing)
@@ -41,7 +43,7 @@ import pandas as pd
 from . import de, figures, quant, report
 from .errors import Refusal
 
-RUNNER_VERSION = "2.4.0"
+RUNNER_VERSION = "2.4.1"
 PINNED_ENGINE = {"pydeseq2": de.ENGINE_VERSION}
 TRACKED_PACKAGES = ("pydeseq2", "pandas", "numpy", "anndata", "scipy", "psutil")
 MAX_GENES = 70_000

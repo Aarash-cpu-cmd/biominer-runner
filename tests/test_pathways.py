@@ -142,6 +142,7 @@ def test_ora_matches_independent_hypergeometric(tmp_path):
     independent = float(hypergeom.sf(k - 1, M, n, N))
     assert up["pvalue"] == pytest.approx(independent, abs=1e-12)
     assert prov["params"]["correction"] == "benjamini_hochberg"
+    assert prov["params"]["lfc_basis"] == "shrunken_apeglm"
     assert prov["counts"]["up"]["terms_tested"] > 0
     assert prov["counts"]["up"]["background_definition"].startswith(
         "genes present in the DE table")

@@ -1,3 +1,5 @@
+> **历史设计文档**：本文记录 2.4.0 设计过程。2.4.0 的依赖 pin 后被证明包含公开 PyPI 不存在的版本，不能作为有效发行版；实际可安装基线是 bm-runner 2.4.1（pydeseq2 0.5.2）。版本和验收口径以 README、RUNNER_SPEC 与 bench/README 为准。
+
 # 方案：D2 设计缺口补齐（配对 / 批次协变量 / 输入转换诊断）
 
 目标版本：`bm-runner 2.4.0`（profile 仍为 `bulk_wald_filterbyexpr_shrunk_v2`，引擎 pydeseq2 0.5.4 不变）

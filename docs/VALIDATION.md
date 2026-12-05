@@ -120,7 +120,7 @@ genes — its own detection limit, not ground truth in the strict sense, and
 we treat it accordingly below.
 
 The regression runs the engine's real pipeline on the real data. Results for
-engine 2.4.0, **each metric with its exact denominator** (they differ, and
+engine 2.4.1, **each metric with its exact denominator** (they differ, and
 conflating them overstates the case):
 
 | metric | value | denominator |
