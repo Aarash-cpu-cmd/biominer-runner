@@ -7,3 +7,7 @@ dist/
 *.egg-info/
 out/
 .biominer_token.receipts.json
+
+# Local release/build artifacts — publish through GitHub Releases, not git.
+build_out*/
+dist_new/

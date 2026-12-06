@@ -1,6 +1,6 @@
 """Local runner tests: real pydeseq2 on synthetic counts, plus refusals.
 
-The reference environment is the repo venv (pydeseq2 0.5.4). One 2000 x 6 run
+The reference environment is the repo venv (pydeseq2 0.5.2). One 2000 x 6 run
 takes a few seconds, so the suite stays small on purpose; larger sizes belong
 to benchmark C.
 """
@@ -70,7 +70,7 @@ def test_runner_produces_table_and_provenance(tmp_path):
     assert prov["schema"] == "bm_local_result_v1"
     assert prov["execution_origin"] == "local"
     assert prov["validation_status"] == "schema_validated"
-    assert prov["engine"] == "pydeseq2" and prov["engine_version"] == "0.5.4"
+    assert prov["engine"] == "pydeseq2" and prov["engine_version"] == "0.5.2"
     assert prov["contrast"] == {"numerator": "treated", "denominator": "control",
                                 "direction": "treated_vs_control"}
     assert prov["input"]["n_genes"] == N_GENES
@@ -94,6 +94,7 @@ def test_runner_produces_table_and_provenance(tmp_path):
     assert prov["params"]["low_memory"] is True
     assert prov["params"]["n_cpus"] == 1
     assert prov["params"]["classification"]["lfc_threshold"] == 1.0
+    assert prov["params"]["classification"]["lfc_basis"] == "shrunken_apeglm"
     assert prov["classification"]["n_effect_candidates"] <= after
 
     lfc = table.set_index("gene")["log2FoldChange"]
@@ -205,7 +206,7 @@ def test_runner_refuses_unsupported_designs(tmp_path):
         R.run(counts_path, sheet_path, "treated", "control", tmp_path / "o1")
     assert exc.value.code == "DESIGN_UNSUPPORTED"
 
-    # 2.4.0: a sheet naming a subject column with >= 3 complete pairs is a
+    # 2.4.x: a sheet naming a subject column with >= 3 complete pairs is a
     # VALID donor-blocked design and runs with ``~donor + condition``; the
     # refusal matrix for broken pairings lives in test_paired_design.py.
     paired = SHEET.copy()
@@ -256,7 +257,7 @@ def test_cli_exit_codes(tmp_path):
     assert out.returncode == 0
     doc = json.loads(out.stdout)
     assert doc["runner_version"] == R.RUNNER_VERSION
-    assert doc["dependencies"]["pydeseq2"] == "0.5.4"
+    assert doc["dependencies"]["pydeseq2"] == "0.5.2"
 
 
 def test_run_emits_figures_and_report(tmp_path):

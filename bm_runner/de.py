@@ -1,7 +1,8 @@
 """D23 bulk-Wald DE profile, vendored for the local runner.
 
-Profile: ``spec/d23/ENGINE_PROFILE_v1.json`` (``bulk_wald_poscounts_raw_v1``).
-Every value here is frozen compatibility policy, not a tuned choice. The
+Active profile: ``bulk_wald_filterbyexpr_shrunk_v2``. The legacy
+``bulk_wald_poscounts_raw_v1`` path is retained only for historical
+reproduction. Every value here is frozen compatibility policy, not a tuned choice. The
 server keeps its own call site (``core.deseq._run_pydeseq2``); the parity
 test fits the same synthetic matrix through both and compares the six core
 columns, so the two implementations cannot drift unnoticed.
@@ -20,7 +21,7 @@ PROFILE_VERSION = "2.0.0"  # P0: filterByExpr-framework filtering (CPM floor) + 
 LEGACY_PROFILE_ID = "bulk_wald_poscounts_raw_v1"
 LEGACY_PROFILE_VERSION = "1.1.0"  # fix round: canonical reduction order + stable MAP inference (F_C2)
 ENGINE = "pydeseq2"
-ENGINE_VERSION = "0.5.4"
+ENGINE_VERSION = "0.5.2"
 # Legacy (v1) ad-hoc prefilter — retained ONLY for reproducibility of old results.
 MIN_COUNTS = 10
 MIN_SAMPLES = 2
@@ -146,7 +147,7 @@ def filter_by_expr(counts: pd.DataFrame, conditions: pd.Series, *,
 def _make_inference(n_cpus: int):
     """Noise-robust deterministic MAP inference (benchmark finding F_C2 fix).
 
-    pydeseq2 0.5.4's ``DefaultInference.alpha_mle`` delegates to
+    pydeseq2 0.5.x's ``DefaultInference.alpha_mle`` delegates to
     ``utils.fit_alpha_mle`` (scipy L-BFGS-B on the log-alpha NB posterior).
     L-BFGS-B's line search is sensitive to ~1e-16 input noise: a benign
     relabel that changes the design-matrix reduction order can flip its
@@ -251,7 +252,7 @@ def fit_core(counts: pd.DataFrame, conditions: pd.Series, numerator: str,
     sample_order = np.argsort(filtered.index.to_numpy(), kind="stable")
     canon = filtered.iloc[sample_order, gene_order]
 
-    # T21x-008 fix (2.4.0): semantic-role baseline. The design parameterization
+    # T21x-008 fix (2.4.x): semantic-role baseline. The design parameterization
     # uses the DENOMINATOR as the reference level regardless of how the labels
     # are spelled, because the denominator is the semantic reference the user
     # asked for. The previous alphabetical-canonical ordering made the internal
@@ -446,7 +447,7 @@ def profile_record() -> dict:
         "stats": dict(STATS_DEFAULTS),
         "classification": {"padj_threshold": ALPHA,
                            "lfc_threshold": LFC_THRESHOLD,
-                           "lfc_basis": "raw"},
+                           "lfc_basis": "shrunken_apeglm"},
         "shrinkage": SHRINKAGE_DEFAULT,
         "shrinkage_method": "apeglm (Zhu et al. 2019)" if SHRINKAGE_DEFAULT else None,
         "map_optimizer": "brent_bounded (xatol=1e-10, maxiter=500; grid_fit_alpha fallback)",

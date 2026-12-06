@@ -1,4 +1,4 @@
-"""Paired/donor-blocked design support (2.4.0) and T21x-008 relabel invariance.
+"""Paired/donor-blocked design support (2.4.x) and T21x-008 relabel invariance.
 
 The pairing validation matrix follows the v2.4 design review: a sheet naming a
 subject column declares ``~donor + condition``; broken pairings refuse loudly

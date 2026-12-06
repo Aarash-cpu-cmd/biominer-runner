@@ -40,10 +40,10 @@ CRLF sheets run; sheet/counts sample disagreement refuses with parsed
 ### Gate C — gold-standard regression (`tests/test_gse225901_regression.py`)
 
 Opt-in (`BIOMINER_REGRESSION=1`), committed fixture with pinned sha256
-(`tests/data/gse225901/FIXTURE.md`). Asserts on engine 2.4.0-calibrated
+(`tests/data/gse225901/FIXTURE.md`). Asserts on engine 2.4.1-calibrated
 values:
 
-| assertion | pinned | observed on 2.4.0 |
+| assertion | pinned | observed on 2.4.1 |
 |---|---|---|
 | fixture sha256 | exact match | — |
 | significant count | 1200–2200 | 2022 |

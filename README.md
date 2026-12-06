@@ -7,7 +7,7 @@
         │
         ▼
    bm_runner（本仓库，本机运行）
-        ├── PyDESeq2 0.5.4 差异表达（固定参数剖面，拒绝不成立的设计）
+        ├── PyDESeq2 0.5.2 差异表达（固定参数剖面，拒绝不成立的设计）
         ├── gseapy 1.3.0 GSEA / ORA
         ├── 纯 SVG 图：volcano / PCA / heatmap（零额外依赖，字节确定性）
         └── report.md + provenance.json（输入/参数/环境/输出逐级 SHA-256）
@@ -51,7 +51,11 @@ pip install -e .
 python -m bm_runner self-check
 ```
 
-`requirements.lock.txt` 是冻结环境：引擎版本被锁定（pydeseq2 必须为 0.5.4），因为 DE/GSEA 数值是引擎特定的，换版本就换了结果。
+`requirements.lock.txt` 是冻结环境：引擎版本被锁定（pydeseq2 必须为 0.5.2），因为 DE/GSEA 数值是引擎特定的，换版本就换了结果。
+
+### 2.4.1 版本说明
+
+`main` 上曾短暂出现的 2.4.0 pin 写入了公开 PyPI 不存在的版本（包括 `pydeseq2==0.5.4`、`anndata==0.12.19`、`numpy==2.4.6`、`scipy==1.17.1`），因此该 pin 集**不能干净安装，也不应被视为有效发行版**。2.4.1 将依赖重新基线到公开可安装版本，并修正 provenance 中 `lfc_basis` 的虚假标注：默认 v2 表的效应量来自 apeglm shrinkage，因此标为 `shrunken_apeglm`，不再写成 `raw`。GSE225901 回归指标在该真实环境下仍保持召回 1455/1473、方向一致 1456/1456、Pearson r=0.9981。后续凡引擎、依赖或 provenance 口径 re-baseline，都必须同步 bump runner 版本、更新 lock、重跑三项验收门，并在 release note 记录 wheel sha256。
 
 ## 使用
 
