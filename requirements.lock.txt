@@ -1,6 +1,7 @@
 # Frozen runner environment for bm-runner 2.4.1.
-# Generated from a clean Python 3.12 install on Linux; CI verifies Python 3.11
-# on Linux and Windows. Install with:  pip install -r requirements.lock.txt
+# Generated from a clean Python 3.11 install on Linux, so the lock remains
+# installable on the minimum supported Python version. Install with:
+#   pip install -r requirements.lock.txt
 # Direct engine pins are pydeseq2==0.5.2, anndata==0.11.4, numpy==2.2.6,
 # scipy==1.15.3. These replace the unpublished 2.4.0 pin set, which named
 # versions that do not exist on public PyPI and therefore could not install.
@@ -10,7 +11,7 @@ array-api-compat==1.16.0
 certifi==2026.11.20
 charset-normalizer==3.5.3
 cloudpickle==3.1.3
-contourpy==1.4.0
+contourpy==1.3.3
 cycler==0.12.1
 fonttools==4.69.1
 formulaic-contrasts==1.0.0
@@ -19,7 +20,7 @@ gseapy==1.3.0
 h11==0.16.0
 h5py==3.16.0
 httpcore==1.0.9
-httpx==0.28.1
+httpx==0.29.0
 idna==3.21
 interface_meta==2.0.1
 joblib==1.6.0
