@@ -34,11 +34,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install the package as users would
+      - name: Build and install the release wheel
         run: |
           python -m pip install -r requirements.lock.txt
           python -m pip install pytest
-          python -m pip install .
+          python -m pip wheel . --no-deps -w dist
+          python -m pip install --force-reinstall --no-deps dist/bm_runner-*.whl
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          wheel = next(Path('dist').glob('bm_runner-*.whl'))
+          print(f'acceptance_wheel={wheel.name}')
+          print(f'acceptance_wheel_sha256={hashlib.sha256(wheel.read_bytes()).hexdigest()}')
+          PY
       - name: Full-chain benchmark
         run: python bench/benchmark.py --out /tmp/bench-out
       - name: Edge matrix
