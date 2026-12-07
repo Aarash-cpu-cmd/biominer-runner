@@ -50,6 +50,31 @@ def write_inputs(tmp: Path, counts: pd.DataFrame, sheet: pd.DataFrame = SHEET):
     return counts_path, sheet_path
 
 
+def distribution_document(**overrides):
+    version = overrides.pop("wheel_version", R.RUNNER_VERSION)
+    doc = {
+        "schema": R.DISTRIBUTION_SCHEMA,
+        "engine_profile_id": "bulk_wald_filterbyexpr_shrunk_v2",
+        "catalog_epoch": 5,
+        "catalog_sha256": "a" * 64,
+        "catalog_key_id": "ec1",
+        "wheel_filename": f"bm_runner-{version}-py3-none-any.whl",
+        "wheel_version": version,
+        "wheel_sha256": "b" * 64,
+        "wheel_size_bytes": 12345,
+        "updated_at": "2026-12-08T00:00:00Z",
+    }
+    doc.update(overrides)
+    return doc
+
+
+def write_distribution(root: Path, **overrides) -> dict:
+    doc = distribution_document(**overrides)
+    (root / R.DISTRIBUTION_FILENAME).write_text(
+        json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    return doc
+
+
 def test_runner_produces_table_and_provenance(tmp_path):
     counts_path, sheet_path = write_inputs(tmp_path, make_counts())
     out = tmp_path / "out"
@@ -110,6 +135,76 @@ def test_runner_produces_table_and_provenance(tmp_path):
                   n_cpus=1, legacy=True)["table"]
     assert raw.loc["G0000", "log2FoldChange"] > 1.0   # raw magnitude kept
     assert raw.loc["G0190", "log2FoldChange"] < -1.0
+
+
+def test_valid_distribution_metadata_enters_provenance(tmp_path, monkeypatch, capsys):
+    write_distribution(tmp_path)
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    facts, status = R.load_distribution_metadata()
+    assert facts is not None
+    assert status["available"] is True and status["state"] == "valid"
+    assert set(facts) == set(R.DISTRIBUTION_FACT_KEYS)
+    assert "schema" not in facts
+    assert "wheel_version" not in facts
+    assert "updated_at" not in facts
+
+    counts_path, sheet_path = write_inputs(
+        tmp_path, make_counts(n_genes=60, effect=6, down=6))
+    prov = R.run(counts_path, sheet_path, "treated", "control",
+                 tmp_path / "out")
+    assert prov["distribution"] == facts
+    assert len(prov["distribution"]["catalog_sha256"]) == 64
+
+    capsys.readouterr()
+    assert cli_main(["self-check"]) == 0
+    check = json.loads(capsys.readouterr().out)
+    assert check["runner_version"] == R.RUNNER_VERSION
+    assert "dependencies" in check
+    assert check["distribution_status"]["available"] is True
+    assert check["distribution_status"]["facts"] == facts
+
+
+def test_distribution_metadata_missing_is_omitted_not_invented(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    facts, status = R.load_distribution_metadata()
+    assert facts is None
+    assert status["available"] is False and status["state"] == "missing"
+
+    inputs = tmp_path / "inputs"
+    inputs.mkdir()
+    counts_path, sheet_path = write_inputs(
+        inputs, make_counts(n_genes=60, effect=6, down=6))
+    prov = R.run(counts_path, sheet_path, "treated", "control",
+                 tmp_path / "out")
+    assert "distribution" not in prov
+    persisted = json.loads((tmp_path / "out" / "provenance.json").read_text("utf-8"))
+    assert "distribution" not in persisted
+
+
+def test_distribution_metadata_malformed_hash_is_rejected(tmp_path, monkeypatch):
+    write_distribution(tmp_path, wheel_sha256="B" * 64)
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    facts, status = R.load_distribution_metadata()
+    assert facts is None
+    assert status["available"] is False and status["state"] == "invalid"
+    assert "wheel_sha256" in status["problems"]
+
+
+def test_distribution_metadata_wheel_version_mismatch_is_rejected(tmp_path, monkeypatch):
+    write_distribution(tmp_path, wheel_version="0.0.0")
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    facts, status = R.load_distribution_metadata()
+    assert facts is None
+    assert status["available"] is False and status["state"] == "invalid"
+    assert "wheel_version_mismatch" in status["problems"]
+
+
+def test_distribution_metadata_malformed_json_is_rejected(tmp_path, monkeypatch):
+    (tmp_path / R.DISTRIBUTION_FILENAME).write_text("{not json\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    facts, status = R.load_distribution_metadata()
+    assert facts is None
+    assert status["available"] is False and status["state"] == "invalid_json"
 
 
 def test_runner_is_deterministic(tmp_path):
@@ -257,6 +352,8 @@ def test_cli_exit_codes(tmp_path):
     doc = json.loads(out.stdout)
     assert doc["runner_version"] == R.RUNNER_VERSION
     assert doc["dependencies"]["pydeseq2"] == "0.5.4"
+    assert doc["distribution_status"]["schema"] == R.DISTRIBUTION_SCHEMA
+    assert doc["distribution_status"]["file"] == R.DISTRIBUTION_FILENAME
 
 
 def test_run_emits_figures_and_report(tmp_path):

@@ -41,12 +41,29 @@ import pandas as pd
 from . import de, figures, quant, report
 from .errors import Refusal
 
-RUNNER_VERSION = "2.4.0"
+RUNNER_VERSION = "2.4.1"
 PINNED_ENGINE = {"pydeseq2": de.ENGINE_VERSION}
 TRACKED_PACKAGES = ("pydeseq2", "pandas", "numpy", "anndata", "scipy", "psutil")
 MAX_GENES = 70_000
 MAX_SAMPLES = 200
 SIGNIFICANCE = "finite(padj) and padj < alpha"
+
+# Installer-written distribution truth.  The catalog-driven installer writes
+# this file into the root of the runner venv only after the exact catalog
+# wheel has been hash-verified, installed, and self-checked.  The runner reads
+# it back conservatively: malformed, incomplete, or version-mismatched metadata
+# is omitted from provenance rather than repaired or invented.
+DISTRIBUTION_SCHEMA = "bm_runner_distribution_v1"
+DISTRIBUTION_FILENAME = "bm_runner-distribution.json"
+DISTRIBUTION_FACT_KEYS = (
+    "engine_profile_id",
+    "catalog_epoch",
+    "catalog_sha256",
+    "catalog_key_id",
+    "wheel_filename",
+    "wheel_sha256",
+    "wheel_size_bytes",
+)
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -80,6 +97,124 @@ def check_engine() -> None:
                 "ENGINE_MISMATCH",
                 f"{pkg} is {have[pkg]}, the frozen runner requires {want}",
                 {"required": PINNED_ENGINE, "found": have})
+
+
+def _hex64(value: object) -> bool:
+    return (isinstance(value, str) and len(value) == 64
+            and all(ch in "0123456789abcdef" for ch in value))
+
+
+def _nonempty_text(value: object) -> bool:
+    return (isinstance(value, str) and bool(value.strip())
+            and not any(ord(ch) < 32 or ord(ch) == 127 for ch in value))
+
+
+def _positive_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _utc_iso(value: object) -> bool:
+    if not isinstance(value, str) or not value.endswith("Z"):
+        return False
+    try:
+        parsed = datetime.fromisoformat(value[:-1] + "+00:00")
+    except ValueError:
+        return False
+    return parsed.tzinfo == timezone.utc
+
+
+def _validate_distribution_document(document: object) -> list[str]:
+    """Return validation problems for venv distribution metadata.
+
+    This is intentionally a validator, not a repairer.  The server-required
+    provenance facts are emitted only when the installer-written document is
+    internally consistent and names this exact runner version.
+    """
+    if not isinstance(document, dict):
+        return ["json_object"]
+    problems: list[str] = []
+
+    def problem(name: str) -> None:
+        if name not in problems:
+            problems.append(name)
+
+    if document.get("schema") != DISTRIBUTION_SCHEMA:
+        problem("schema")
+    for key in ("engine_profile_id", "catalog_key_id"):
+        if not _nonempty_text(document.get(key)):
+            problem(key)
+    if not _positive_int(document.get("catalog_epoch")):
+        problem("catalog_epoch")
+    for key in ("catalog_sha256", "wheel_sha256"):
+        if not _hex64(document.get(key)):
+            problem(key)
+    wheel_version = document.get("wheel_version")
+    if not _nonempty_text(wheel_version):
+        problem("wheel_version")
+    elif wheel_version != RUNNER_VERSION:
+        problem("wheel_version_mismatch")
+    filename = document.get("wheel_filename")
+    if (not _nonempty_text(filename) or "/" in filename or "\\" in filename
+            or not filename.endswith(".whl")):
+        problem("wheel_filename")
+    elif (_nonempty_text(wheel_version)
+          and filename != f"bm_runner-{wheel_version}-py3-none-any.whl"):
+        problem("wheel_filename_version_mismatch")
+    if not _positive_int(document.get("wheel_size_bytes")):
+        problem("wheel_size_bytes")
+    if not _utc_iso(document.get("updated_at")):
+        problem("updated_at")
+    return problems
+
+
+def load_distribution_metadata(
+        prefix: str | Path | None = None) -> tuple[dict[str, object] | None,
+                                                   dict[str, object]]:
+    """Load installer-written distribution facts, or explain their absence.
+
+    The metadata lives at ``sys.prefix/bm_runner-distribution.json`` inside a
+    catalog-installed venv.  Missing, unreadable, malformed, or mismatched
+    metadata never raises and never causes the runner to synthesize facts;
+    callers receive ``None`` plus a machine-readable status instead.
+    """
+    root = Path(sys.prefix if prefix is None else prefix)
+    path = root / DISTRIBUTION_FILENAME
+    status: dict[str, object] = {
+        "schema": DISTRIBUTION_SCHEMA,
+        "file": DISTRIBUTION_FILENAME,
+        "available": False,
+        "state": "missing",
+    }
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None, status
+    except OSError:
+        status["state"] = "unreadable"
+        return None, status
+    try:
+        document = json.loads(raw)
+    except json.JSONDecodeError:
+        status["state"] = "invalid_json"
+        return None, status
+
+    problems = _validate_distribution_document(document)
+    if problems:
+        status["state"] = "invalid"
+        status["problems"] = problems
+        return None, status
+
+    facts = {key: document[key] for key in DISTRIBUTION_FACT_KEYS}
+    status["available"] = True
+    status["state"] = "valid"
+    status["facts"] = facts
+    return facts, status
+
+
+def distribution_status() -> dict[str, object]:
+    """Additive self-check view of installer distribution metadata."""
+    _facts, status = load_distribution_metadata()
+    return status
 
 
 def _read_tsv(path: Path, code: str) -> pd.DataFrame:
@@ -586,6 +721,12 @@ def run(counts_path: Path, sheet_path: Path, numerator: str,
                     "n_cpus": n_cpus},
         "created_at": _utcnow(),
     }
+    distribution, _distribution_status = load_distribution_metadata()
+    if distribution is not None:
+        # Exactly the facts the server requires.  Installer bookkeeping fields
+        # (schema, wheel_version, updated_at) stay in the venv metadata and in
+        # self-check output; they are not copied into the publication evidence.
+        provenance["distribution"] = distribution
     provenance_path = out_dir / "provenance.json"
     provenance_path.write_text(json.dumps(provenance, indent=2) + "\n",
                                encoding="utf-8")

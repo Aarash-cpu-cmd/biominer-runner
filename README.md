@@ -91,6 +91,8 @@ runner 只接受冻结支持矩阵内的分析（两组、无批次；可选 don
 
 每次运行写出 `provenance.json`：输入文件、参数、引擎版本、环境指纹与输出文件逐级 SHA-256。它声明"这些字节、这个对比、这个引擎、这些参数、这台机器"，不声明科学有效性——任何人都可以据哈希独立复核。
 
+从 2.4.1 起，由签名 catalog 安装器安装的 runner 还会读取 venv 根部的 `bm_runner-distribution.json`。该文件是安装器在校验 wheel 哈希并完成安装自检后原子写入的安装事实；runner 只在其 schema、类型、哈希、尺寸和时间戳合法且 wheel 版本与当前 runner 完全一致时，把 catalog epoch / catalog 哈希 / key id / wheel 文件名、哈希和大小写入 `provenance["distribution"]`。文件缺失或损坏时不猜、不修、不写该字段。手动或普通 PyPI 安装通常没有这份安装事实，因此即使 runner 版本相同，也可能无法生成服务端报告所需的完整分发溯源。
+
 ## 质量保证：benchmark 验收门
 
 每个发行版在签发前必须通过 [`bench/`](bench/) 的黑盒验收：植入信号回收、配对机制的反事实对照、拒绝矩阵、边界矩阵，以及 GSE225901 金标准回归（对照论文发表的 1473 个显著基因，当前召回 99%、方向一致 100%、log2FC 相关 r=0.998）。方法论与已知盲区见 [docs/VALIDATION.md](docs/VALIDATION.md)（英文）。任何人都可以用同一套刑讯独立复核我们声称的质量：

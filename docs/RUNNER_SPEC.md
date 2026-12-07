@@ -93,7 +93,7 @@ Outputs in `--out`:
 |------|----------|
 | `de_table.tsv` | gene, baseMean, log2FoldChange, lfcSE, stat, pvalue, padj (NA for non-finite) |
 | `gene_symbols.tsv` | `gene_id`, `gene_symbol` used by pathway analysis |
-| `provenance.json` | schema `bm_local_result_v1`: input/params/output digests, D23 profile, effective fit type, filter counts, contrast, engine and dependency versions, runner version, exit code, elapsed seconds, peak RSS, group sizes |
+| `provenance.json` | schema `bm_local_result_v1`: input/params/output digests, D23 profile, effective fit type, filter counts, contrast, engine and dependency versions, runner version, exit code, elapsed seconds, peak RSS, group sizes, and catalog distribution facts when valid installer metadata exists |
 | `run.log` | what was read and produced |
 
 Pathway outputs add `gsea_results.tsv` + `ranking.tsv` + `run_config.json` +
@@ -102,6 +102,31 @@ or `ora_results.tsv` + `ora_provenance.json` (ORA).
 
 Exit codes: `0` success, `2` refused input (structured JSON on stdout, nothing
 written), `1` internal error.
+
+## Catalog distribution metadata (runner 2.4.1+)
+
+The catalog-driven installer atomically writes
+`<venv>/bm_runner-distribution.json` after the catalog-selected wheel has been
+SHA-256-verified, installed, and self-checked. The document schema is
+`bm_runner_distribution_v1` and carries `engine_profile_id`, `catalog_epoch`,
+`catalog_sha256`, `catalog_key_id`, `wheel_filename`, `wheel_version`,
+`wheel_sha256`, `wheel_size_bytes`, and a UTC `updated_at`.
+
+At run time the runner reads only `sys.prefix/bm_runner-distribution.json` and
+validates the schema, types, lowercase SHA-256 values, positive integer sizes,
+UTC timestamp, wheel filename/version consistency, and equality of
+`wheel_version` with the running `RUNNER_VERSION`. If the file is missing,
+unreadable, malformed, or version-mismatched, no `distribution` key is written
+to provenance; the runner never repairs or invents distribution facts. Valid
+metadata is copied into `provenance["distribution"]` with exactly these seven
+server-required facts: `engine_profile_id`, `catalog_epoch`, `catalog_sha256`,
+`catalog_key_id`, `wheel_filename`, `wheel_sha256`, and `wheel_size_bytes`.
+
+`bm_runner self-check` exposes the outcome additively as
+`distribution_status` without changing the existing `runner_version` or
+`dependencies` fields. Manual/source/PyPI installs normally have no metadata
+file and therefore remain unable to emit report-complete distribution
+provenance, even when the runner version itself is current.
 
 ## What the provenance does and does not claim
 

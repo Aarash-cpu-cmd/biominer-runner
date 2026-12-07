@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .pathways import run_gsea, run_ora
 from .runner import (RUNNER_VERSION, Refusal, check_engine, dependencies,
-                     run, run_quant)
+                     distribution_status, run, run_quant)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -75,7 +75,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.cmd == "self-check":
         print(json.dumps({"runner_version": RUNNER_VERSION,
-                          "dependencies": dependencies()}, indent=2))
+                          "dependencies": dependencies(),
+                          "distribution_status": distribution_status()},
+                         indent=2))
         return 0
 
     if args.cmd == "validate":
